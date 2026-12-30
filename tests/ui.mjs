@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { readFile, mkdir } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { settings as numbers, week, meal } from "./fixtures.mjs";
 import { mealId } from "../app/js/meals.js";
 const { chromium } = createRequire(import.meta.url)("playwright");
@@ -31,7 +32,7 @@ async function run(name, { db = {}, pages = [[]], no = "", hash = "", width = 39
   await page.clock.setFixedTime(new Date("2027-01-05T07:00:00Z"));
   await page.goto(base + "style.css");
   await page.evaluate(([d, p, n]) => { localStorage.__db = JSON.stringify(d); localStorage.__pages = JSON.stringify(p); localStorage.__no = n; }, [db, pages, no]);
-  await page.addInitScript({ path: new URL("./fake-claude.js", import.meta.url).pathname });
+  await page.addInitScript({ path: fileURLToPath(new URL("./fake-claude.js", import.meta.url)) });
   await page.goto(base + hash);
   const main = page.locator("main"), dialog = page.locator("dialog[open]");
   const btn = (n, scope = page) => scope.getByRole("button", { name: n }).first();
