@@ -79,6 +79,41 @@ section{margin-bottom:34px}
 .switch{display:inline-flex;gap:2px;padding:5px;border-radius:99px;background:var(--panel);margin-bottom:24px}
 .switch a{display:grid;place-items:center;min-height:44px;padding:0 22px;border-radius:99px;color:#d2d2d2;text-decoration:none;font-weight:500}
 .switch a[aria-current]{background:var(--white);color:#111;font-weight:700}
+.switch button{background:none;color:#d2d2d2;padding:0 20px}.switch button[aria-pressed=true]{background:var(--white);color:#111;font-weight:700}
+.dayhead{margin-bottom:12px}.dayhead~section{max-width:900px}
+/* Calendrier vertical : --hour est la hauteur d'une heure, chaque bloc se place en minutes. */
+.calendar{--hour:58px;--scale:42px;--air:3px;margin-bottom:24px}.calendar.single{--hour:76px;--scale:50px;max-width:900px}
+.days,.extras,.grid{display:grid;grid-template-columns:var(--scale) repeat(var(--days),minmax(0,1fr))}
+.days{position:sticky;top:0;z-index:3;background:var(--bg);padding:6px 0 10px}
+.days button{display:grid;justify-items:center;padding:4px 0;border-radius:14px;background:none;line-height:1.2;color:var(--soft);font-weight:400;font-size:14px;margin:0 var(--air)}.days b{font-size:20px;color:var(--ink);font-weight:500}
+.days [aria-current]{background:var(--white);color:#444}.days [aria-current] b{color:#111;font-weight:700}
+.extras{padding-bottom:10px}.extras>div{display:grid;gap:4px;align-content:start;padding:0 var(--air)}
+.chip{font-size:14px;padding:4px 8px;border-radius:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grid{position:relative;height:calc(var(--hours)*var(--hour));margin:10px 0 24px;background:repeating-linear-gradient(var(--line) 0 1px,#0000 1px var(--hour)) var(--scale) 0/100% 100% no-repeat}
+.scale{position:relative}.scale span{position:absolute;top:calc(var(--start)/60*var(--hour));transform:translateY(-50%);color:var(--soft);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.column{position:relative;border-left:1px solid var(--line)}.single .column{border:0}.calendar:not(.single) .column.today{background:#ffffff0a}
+.block{position:absolute;min-height:0;top:calc(var(--start)/60*var(--hour) + 1px);height:calc(var(--length)/60*var(--hour) - 2px);left:calc(var(--lane)/var(--of)*100% + var(--air));width:calc(100%/var(--of) - 2*var(--air));
+  container-type:size;overflow:hidden;padding:0;border-radius:12px;text-align:start;font-weight:400;background:color-mix(in srgb,var(--tint) 46%,#141414)}
+.block.repas{background:#262626}
+@media(hover:hover){button.block:not(:disabled):hover{background:color-mix(in srgb,var(--tint) 62%,#141414)}button.block.repas:not(:disabled):hover{background:#363636}}
+.block.past{filter:brightness(.6) saturate(.6)}
+.block .thumb{position:absolute;inset:0 auto 0 0;width:92px}.block .thumb .art{width:100%;height:100%;display:block}
+.block .text{position:absolute;inset:0;padding:7px 12px 6px 106px;line-height:1.25;overflow:hidden}
+.block .text>*{display:block;overflow:hidden;text-overflow:ellipsis}.block b{font-weight:500;font-size:16px;white-space:nowrap}.block .info,.block .hours{font-size:14px;color:#dcdcdc;white-space:nowrap}.block .info.alert{color:#ffc2b9}
+@container (max-width:239px){.thumb{display:none!important}.block .text{padding:6px 9px}.block b{font-size:14px;white-space:normal;overflow-wrap:anywhere}.block .info,.block .hours{font-size:13px}}
+@container (max-width:239px) and (max-height:58px){.block b{white-space:nowrap}.block .hours{display:none}}
+@container (max-width:239px) and (max-height:34px){.block .text{padding-block:4px}.block .info{display:none}}
+@container (max-width:89px){.block .text{padding:4px 4px 2px}.block b{font-size:11px;line-height:1.15;font-weight:700;white-space:normal;hyphens:auto;overflow-wrap:anywhere}.block .info{font-size:11px;white-space:normal}.block .hours,.block .alert{display:none}
+  .repas .thumb{display:block!important;width:100%}.repas .text{display:none}}
+@container (max-width:34px){.block .text{writing-mode:vertical-rl;padding:5px 0;display:flex;align-items:center;justify-content:center}.block b{white-space:nowrap;hyphens:none}.block .info{display:none}}
+@container (max-height:84px){.block .alert~.hours{display:none}}
+@container (min-width:240px) and (max-height:64px){.block .hours{display:none}}
+@container (min-width:240px) and (max-height:42px){.block .info{display:none}}
+.free{position:absolute;inset-inline:0;top:calc(var(--start)/60*var(--hour));height:calc(var(--length)/60*var(--hour));display:grid;place-items:center;color:#8f8f8f;font-size:14px}
+.free span{background:var(--bg);padding:0 12px}
+.now-line{position:absolute;z-index:2;inset-inline:0;top:calc(var(--start)/60*var(--hour));height:2px;margin-top:-1px;background:var(--white);box-shadow:0 0 0 1px #0008;pointer-events:none}.now-line::before{content:"";position:absolute;left:-4px;top:-4px;width:10px;height:10px;border-radius:50%;background:var(--white)}
+@media(max-width:699px){.calendar:not(.single){--scale:32px;--air:1.5px;margin-inline:calc(8px - var(--edge))}.calendar:not(.single) .scale span{font-size:12px}.calendar:not(.single) .block{border-radius:8px}.calendar:not(.single) .chip{font-size:11px;padding:0 2px;border-radius:8px}
+  .switch.views{display:flex}.switch.views button{flex:auto;padding:0 6px}}
 .jump{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-bottom:28px;max-width:720px}
 .jump button{display:grid;justify-items:center;padding:8px 0;border-radius:16px;background:var(--panel);line-height:1.2;color:var(--soft);font-weight:400;font-size:14px}
 .jump b{font-size:20px;color:var(--ink);font-weight:500}.jump [aria-current]{background:var(--white);color:#444}.jump [aria-current] b{color:#111;font-weight:700}
@@ -115,6 +150,7 @@ dialog ol{padding-inline-start:24px;line-height:1.55}dialog li+li{margin-top:10p
   #quick{grid-template-columns:1fr auto auto}#quick-title{grid-column:auto}
 }
 @media(min-width:1000px){
+  .days{position:static}.calendar{--hour:54px}
   body{padding-bottom:40px}
   nav{inset:22px 0 auto;padding:6px}nav a{height:48px;padding:0 26px;font-size:17px}nav a .icon{display:none}nav a span,nav a[aria-current] span{position:static;clip-path:none;width:auto;height:auto}
   header{min-height:92px;padding-block:22px 10px;}#weeknav{grid-column:auto}

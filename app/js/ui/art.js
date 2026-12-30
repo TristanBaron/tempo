@@ -141,8 +141,10 @@ const SUBJECTS = [
   [/projet|gestion|entreprise/, "#4d6b7f", "#101c25", () => [[62, 130, 198].map((x, i) => [s("rect", { x, y: 34, width: 58, height: 116, rx: 10, fill: "#fff", opacity: .16 }), Array.from({ length: 3 - i }, (_, j) => s("rect", { x: x + 7, y: 42 + j * 34, width: 44, height: 27, rx: 6, fill: ["#fff", "#ffd166", "#8ce0b5"][i] }))])]],
   [/program|web|java|python|\bc\b|logiciel|systeme/, "#2f62d9", "#081638", () => [line("M112 44Q90 44 90 64V78Q90 92 74 92 90 92 90 106V120Q90 140 112 140M208 44Q230 44 230 64V78Q230 92 246 92 230 92 230 106V120Q230 140 208 140", { "stroke-width": 9 }), line("M130 72H174M142 93H194M130 114H160", { stroke: "#9dbbff", "stroke-width": 7 })]],
 ];
+const subjectOf = subject => SUBJECTS.find(([re]) => re.test(plain(subject)));
+export const courseColor = subject => subjectOf(subject)?.[1] ?? "#5b6478";
 export function courseArt(subject) {
-  const [, light, deep, draw] = SUBJECTS.find(([re]) => re.test(plain(subject))) ?? [0, "#5b6478", "#12151c", () => [s("path", { d: "M160 56Q126 36 74 46V138Q126 128 160 148Z", fill: "#fff" }), s("path", { d: "M160 56Q194 36 246 46V138Q194 128 160 148Z", fill: "#cfd6e4" }), line("M92 68Q120 64 142 72M92 90Q120 86 142 94M178 72Q200 64 228 68", { stroke: "#7c869b", "stroke-width": 4 })]];
+  const [, light, deep, draw] = subjectOf(subject) ?? [0, "#5b6478", "#12151c", () => [s("path", { d: "M160 56Q126 36 74 46V138Q126 128 160 148Z", fill: "#fff" }), s("path", { d: "M160 56Q194 36 246 46V138Q194 128 160 148Z", fill: "#cfd6e4" }), line("M92 68Q120 64 142 72M92 90Q120 86 142 94M178 72Q200 64 228 68", { stroke: "#7c869b", "stroke-width": 4 })]];
   return canvas(backdrop(light, deep), dot(262, 26, 92, "#fff", { opacity: .05 }), dot(40, 170, 70, "#fff", { opacity: .05 }), draw());
 }
 
@@ -154,8 +156,10 @@ const SPORTS = [
   [/foot|basket|tennis|volley|hand|badminton|escalade/, "#dd8a1f", "#3a1f03", () => [dot(160, 92, 60, "#fff"), line("M100 92H220M160 32V152M118 50Q150 92 118 134M202 50Q170 92 202 134", { stroke: "#d07c14" })]],
   [/yoga|etirement|mobilite|gainage/, "#8a5bc7", "#1f0f36", () => [dot(160, 92, 66, "none", { stroke: "#fff", "stroke-width": 4, opacity: .4 }), dot(160, 48, 13, "#fff"), line("M160 68V106M160 76L112 108M160 76L208 108M100 134Q160 104 220 134", { "stroke-width": 10 })]],
 ];
+const kindOf = name => SPORTS.find(([re]) => re.test(plain(name)));
+export const sportColor = name => kindOf(name)?.[1] ?? "#e8792b";
 export function sportArt(name) {
-  const [, light, deep, draw] = SPORTS.find(([re]) => re.test(plain(name))) ?? [0, "#e8792b", "#3a1604", () => s("g", at(160, 90, -18), s("rect", { x: -70, y: -7, width: 140, height: 14, rx: 7, fill: "#f2f2f2" }), [-1, 1].map(k => [s("rect", { x: k * 62 - 11, y: -46, width: 22, height: 92, rx: 8, fill: "#fff" }), s("rect", { x: k * 88 - 9, y: -34, width: 18, height: 68, rx: 7, fill: "#ffd2ad" }), s("rect", { x: k * 105 - 5, y: -7, width: 10, height: 14, rx: 4, fill: "#f2f2f2" })]))];
+  const [, light, deep, draw] = kindOf(name) ?? [0, "#e8792b", "#3a1604", () => s("g", at(160, 90, -18), s("rect", { x: -70, y: -7, width: 140, height: 14, rx: 7, fill: "#f2f2f2" }), [-1, 1].map(k => [s("rect", { x: k * 62 - 11, y: -46, width: 22, height: 92, rx: 8, fill: "#fff" }), s("rect", { x: k * 88 - 9, y: -34, width: 18, height: 68, rx: 7, fill: "#ffd2ad" }), s("rect", { x: k * 105 - 5, y: -7, width: 10, height: 14, rx: 4, fill: "#f2f2f2" })]))];
   return canvas(backdrop(light, deep), dot(270, 20, 90, "#fff", { opacity: .06 }), draw());
 }
 

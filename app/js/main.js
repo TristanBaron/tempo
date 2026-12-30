@@ -1,5 +1,5 @@
 import { generateWeek, replaceMeal, watchCourses } from "./claude.js";
-import { addDays, capital, formatDay, mondayOf, todayParis } from "./dates.js";
+import { addDays, capital, daysBetween, formatDay, mondayOf, todayParis } from "./dates.js";
 import { mealId, readMeals, swapMeals } from "./meals.js";
 import { openStore } from "./store.js";
 import { empty, toast } from "./ui/dom.js";
@@ -16,7 +16,16 @@ const screens = { aujourdhui: today, semaine: week, repas: meals, courses: meals
 const weekly = ["semaine", "repas", "courses", "sport"];
 const HISTORY = 28; // jours de menus gardés sous la main
 
+const weekdayNow = () => daysBetween(mondayOf(todayParis()), todayParis());
+// La vue du calendrier est un choix propre à chaque appareil.
+const VIEW_KEY = "tempo-vue", views = ["jour", "semaine", "weekend", "tout"];
+function savedView() {
+  try { const v = localStorage.getItem(VIEW_KEY); if (views.includes(v)) return v; } catch { /* stockage local refusé */ }
+  return innerWidth >= 1000 ? "tout" : "jour";
+}
+
 const state = {
+  view: savedView(), weekday: weekdayNow(),
   today: todayParis(), monday: mondayOf(todayParis()), tab: "aujourdhui", busy: null,
   tasks: [], workouts: [], sessions: [], docs: [], meals: [], invalidMeals: 0, favorites: [], settings: null, weights: [], groceries: [], courses: {},
 };
@@ -109,6 +118,12 @@ const actions = {
     } catch { toast("Impossible de générer les menus cette fois. Rien n'a été enregistré, réessaie."); }
     finally { state.busy = null; render(); }
   },
+  // Change la vue du calendrier ou le jour choisi (0 = lundi).
+  show({ view = state.view, weekday = state.weekday }) {
+    Object.assign(state, { view, weekday });
+    try { localStorage.setItem(VIEW_KEY, view); } catch { /* la vue vaut pour cette visite */ }
+    render();
+  },
   refreshCourses: () => watchers.forEach(w => w.refresh()),
 };
 const current = id => state.meals.find(m => mealId(m) === id);
@@ -142,7 +157,7 @@ const follow = (name, set, options) => store.watch(name, (list, cached) => {
 function go(monday) { state.monday = monday; followCourses(); render(); }
 $("prev").onclick = () => go(addDays(state.monday, -7));
 $("next").onclick = () => go(addDays(state.monday, 7));
-$("now").onclick = () => go(mondayOf(state.today));
+$("now").onclick = () => { state.weekday = weekdayNow(); go(mondayOf(state.today)); };
 $("quick").onsubmit = async e => {
   e.preventDefault();
   const title = $("quick-title"), due = $("quick-due"), text = title.value.trim();
@@ -164,12 +179,15 @@ addEventListener("hashchange", route);
 setInterval(() => {
   const date = todayParis();
   if (date === state.today) {
-    if (state.tab === "aujourdhui" && !document.hidden) render(); // avancement du moment
+    if (["aujourdhui", "semaine"].includes(state.tab) && !document.hidden) render(); // avancement du moment
     return;
   }
-  const wasCurrent = state.monday === mondayOf(state.today);
+  const before = daysBetween(mondayOf(state.today), state.today), wasCurrent = state.monday === mondayOf(state.today);
   state.today = date;
-  if (wasCurrent) state.monday = mondayOf(date);
+  if (wasCurrent) {
+    if (state.weekday === before) state.weekday = weekdayNow();
+    state.monday = mondayOf(date);
+  }
   if (store) followMeals();
   followCourses();
   render();

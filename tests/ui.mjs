@@ -98,8 +98,25 @@ test("cours affichés sur plusieurs pages, chevauchement signalé", { db: { ...w
 test("agenda en erreur : le reste fonctionne", { db: { "tasks/a": { title: "Dossier", due: "2027-01-05", done: false, createdAt: 1 } }, no: "mcp" }, async ({ main }) => {
   await see(main, "Dossier"); await see(main, /cours/i);
 });
-test("semaine : navigation et contenu", { hash: "#semaine", db: { ...weekDocs(), "settings/meals": settings }, pages: [[event("a")]] }, async ({ main, btn }) => {
-  await see(main, "Anglais"); await see(main, "soir2027-01-04"); await btn("Semaine suivante").click(); await see(main.page().locator("h1"), /11 au 17 janvier/);
+test("semaine : navigation et contenu", { hash: "#semaine", db: { ...weekDocs(), "settings/meals": settings }, pages: [[event("a")]] }, async ({ page, main, btn }) => {
+  await see(main, "Anglais"); await see(main, "soir2027-01-05"); assert.equal(await main.getByText("soir2027-01-06").count(), 0);
+  await btn(/mercredi 6 janvier/, main).click(); await see(main, "soir2027-01-06"); assert.equal(await main.getByText("Anglais").count(), 0);
+  await btn("Semaine suivante").click(); await see(page.locator("h1"), /11 au 17 janvier/); assert.equal(await btn(/mercredi 13 janvier/, main).getAttribute("aria-current"), "date");
+  await btn("Cette semaine").click(); await see(main, "Anglais");
+});
+test("semaine : vues jour, 5 jours, week-end et 7 jours, choix retenu", { hash: "#semaine", db: { ...weekDocs(), "settings/meals": settings }, pages: [[event("a")]] }, async ({ page, main, btn }) => {
+  const cols = main.locator(".column"); await see(main, "Anglais"); assert.equal(await cols.count(), 1);
+  for (const [name, n] of [["5 jours", 5], ["Week-end", 2], ["7 jours", 7]]) { await btn(name, main).click(); await until(async () => (await cols.count()) === n, `${n} colonnes`); assert.equal(await btn(name, main).getAttribute("aria-pressed"), "true"); }
+  await page.reload(); await until(async () => (await cols.count()) === 7, "7 jours après rechargement");
+  await btn(/samedi 9 janvier/, main).click(); await see(main, "soir2027-01-09"); assert.equal(await cols.count(), 1);
+});
+test("semaine : position et hauteur selon l'horaire, ligne de l'heure actuelle", { hash: "#semaine", db: { ...w1, ...s1({ time: "10:30" }) }, pages: [[event("a", { end: { dateTime: "2027-01-05T12:00:00Z" } })]] }, async ({ main, btn }) => {
+  const course = await btn(/Anglais/, main).boundingBox(), sport = await btn(/Haut du corps/, main).boundingBox(), now = await main.locator(".now-line").boundingBox();
+  assert.ok(Math.abs(course.height / sport.height - 2) < .15, "2 h = 2 × 1 h"); assert.ok(sport.y < course.y && now.y < sport.y); assert.ok(sport.x + sport.width <= course.x + 1 || course.x + course.width <= sport.x + 1, "côte à côte");
+});
+test("semaine : détail d'un cours et tâches du jour", { hash: "#semaine", db: { "tasks/a": { title: "Dossier", due: "2027-01-05", done: false, createdAt: 1 } }, pages: [[event("a")]] }, async ({ main, dialog, btn }) => {
+  await see(main, "Dossier"); await btn(/Anglais/, main).click(); await see(dialog, /B204/); await see(dialog, /LEROY/); await see(dialog, /11:00 – 12:00/); await btn("Fermer", dialog).click();
+  await btn("7 jours", main).click(); await btn(/1 tâche/, main).click(); await see(main, "Dossier");
 });
 test("recette consultable", { hash: "#repas", db: { ...weekDocs(), "settings/meals": settings } }, async ({ main, dialog, btn }) => {
   await btn(/soir2027-01-05/, main).click(); for (const t of ["Riz", "100 g", "Cuire.", /1.050 kcal/, /40 g de protéines/]) await see(dialog, t);
@@ -221,13 +238,17 @@ test("défilement d'une rangée conservé quand les données changent", { db: db
 test("chaque plat a son illustration", { hash: "#repas", db: db0 }, async ({ main }) => {
   await see(main, "soir2027-01-05"); const cards = await main.locator("button.card").count(); assert.equal(cards, 23); assert.equal(await main.locator("button.card svg.art").count(), 23);
 });
+const busyWeek = [["04", "07:00", "09:00", "CM", "Bases de données"], ["04", "09:15", "11:15", "TD", "Bases de données"], ["04", "13:00", "16:15", "TP", "Programmation C et Système"], ["05", "07:00", "08:00", "CM", "Programmation C et Système"], ["05", "10:00", "11:00", "TD", "Anglais"], ["05", "13:00", "15:00", "TD", "Algorithmique et structures"], ["06", "07:00", "11:00", "TP", "Réseaux"],
+  ["07", "08:00", "10:00", "TD", "Théorie des langages"], ["07", "10:15", "11:45", "CM", "Gestion de projet"], ["07", "14:00", "17:00", "TP", "Bases de données"], ["08", "07:00", "09:00", "TD", "Anglais"], ["08", "09:00", "11:00", "CM", "Programmation C et Système"]]
+  .map(([d, a, b, type, name], i) => event("c" + i, { summary: `${type} - GI2 INFO ${name}`, start: { dateTime: `2027-01-${d}T${a}:00Z` }, end: { dateTime: `2027-01-${d}T${b}:00Z` } }));
 for (const [width, scheme] of [[360, "light"], [390, "dark"], [768, "dark"], [1280, "light"], [1920, "dark"]])
-  test(`mise en page ${width} ${scheme}`, { width, db: full, pages: [[event("a"), event("b", { summary: "CM - GI2 INFO Programmation C et Système", start: { dateTime: "2027-01-05T07:00:00Z" }, end: { dateTime: "2027-01-05T08:00:00Z" } })]] }, async ({ page, main }) => {
+  test(`mise en page ${width} ${scheme}`, { width, db: full, pages: [busyWeek] }, async ({ page, main }) => {
     await page.emulateMedia({ colorScheme: scheme });
-    for (const h of ["aujourdhui", "semaine", "repas", "courses", "sport", "taches", "reglages"]) {
-      await page.evaluate(h => (location.hash = h), h); await page.waitForTimeout(120);
+    for (const h of ["aujourdhui", "jour", "5 jours", "Week-end", "7 jours", "repas", "courses", "sport", "taches", "reglages"]) {
+      const view = /^\d|jour$|end/.test(h); await page.evaluate(h => (location.hash = h), view ? "semaine" : h); await page.waitForTimeout(120);
+      if (view) { await main.getByRole("button", { name: h === "jour" ? "Jour" : h, exact: true }).click(); await page.waitForTimeout(120); }
       const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); assert.ok(over <= 0, `${h} déborde de ${over}px`);
-      const small = await page.evaluate(() => [...document.querySelectorAll("button,nav a,input:not([type=checkbox])")].filter(e => e.offsetParent && e.offsetHeight < 44).map(e => e.textContent || e.id)); assert.deepEqual(small, [], h);
+      const small = await page.evaluate(() => [...document.querySelectorAll("button:not(.block),nav a,input:not([type=checkbox])")].filter(e => e.offsetParent && e.offsetHeight < 44).map(e => e.textContent || e.id)); assert.deepEqual(small, [], h);
       await page.screenshot({ path: `tests/captures/${h}-${width}-${scheme}.png`, fullPage: true });
     }
   });
