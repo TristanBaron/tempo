@@ -109,3 +109,13 @@ test("journée entière au changement d'heure : un seul jour ; événement sans 
 test("durée à la place de la fin : bonne heure de fin", async t => {
   const w = world(t, ics("BEGIN:VEVENT\r\nUID:d\r\nDTSTART:20270107T080000Z\r\nDURATION:PT3H\r\nEND:VEVENT\r\n")); await w.courses.read(); assert.deepEqual(seen(w), ["2027-01-04 2027-01-07 09:00-12:00"]);
 });
+test("cours terminé aujourd'hui puis retiré du calendrier : gardé ; cours à venir annulé ou déplacé : non", async t => {
+  const all = [course("matin", "20270106", "08"), course("bouge", "20270106", "09"), course("soir", "20270106", "17"), course("demain", "20270107")], w = world(t, ics(...all)); await w.courses.read();
+  w.at = Date.parse("2027-01-06T12:00:00Z"); w.feed = ics(course("bouge", "20270108", "09"), course("demain", "20270107")); await w.courses.read();
+  assert.deepEqual(w.weeks(), { "2027-01-04": ["matin", "demain", "bouge"] });
+  await w.courses.read(); assert.deepEqual(w.weeks(), { "2027-01-04": ["matin", "demain", "bouge"] });
+});
+test("dernier cours de l'année terminé, calendrier vide : accepté", async t => {
+  const w = world(t, ics(course("dernier", "20270106"))); await w.courses.read(); w.feed = ics(); await w.courses.read(); assert.match(w.status().error, /vide/);
+  w.at = Date.parse("2027-01-06T12:00:00Z"); await w.courses.read(); assert.deepEqual([w.status().error, w.weeks()], [null, { "2027-01-04": ["dernier"] }]);
+});

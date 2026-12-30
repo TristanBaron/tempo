@@ -48,6 +48,7 @@ async function run(kind, name, { db: docs = {}, events = [], hash = "", width = 
   await ctx.close(); server.close();
 }
 const see = (loc, text) => loc.getByText(text).first().waitFor();
+const btnCancel = t => t.btn("Annuler", t.dialog).click();
 const until = async (fn, what) => { for (let i = 0; i < 40; i++) { if (await fn()) return; await new Promise(r => setTimeout(r, 50)); } throw new Error("Attendu : " + what); };
 const w1 = { "workouts/w": { name: "Haut du corps", minutes: 60, content: "Pompes" } };
 const s1 = o => ({ "sessions/s": { workoutId: "w", name: "Haut du corps", date: "2027-01-05", time: "11:30", minutes: 60, weekly: false, doneDates: [], skippedDates: [], ...o } });
@@ -345,6 +346,31 @@ test("cible changée à la main : le conseil repart de zéro", { hash: "#reglage
   const advice = main.getByRole("button", { name: /Passer à/ }), change = async (label, value) => { await btn("Modifier", main).click(); await dialog.getByLabel(label).fill(value); await btn("Enregistrer", dialog).click(); await dialog.waitFor({ state: "detached" }); };
   await advice.waitFor(); await change("Mes critères", "Sans poisson"); assert.equal((await data())["settings/meals"].kcalChangedAt, undefined); await advice.waitFor();
   await change("Cible par jour", "3400"); assert.equal((await data())["settings/meals"].kcalChangedAt, "2027-01-05"); await see(main, "Il faut au moins deux semaines"); assert.equal(await advice.count(), 0);
+});
+const move = async ({ main, dialog, btn }, day, all) => { await btn("Haut du corps, mardi 5 janvier", main).click(); await btn("Déplacer", dialog).click(); await dialog.getByLabel("Jour").fill(day); if (all) await dialog.getByRole("checkbox").check(); await btn("Enregistrer", dialog).click(); };
+const sessionsIn = async data => Object.entries(await data()).filter(([p]) => p.startsWith("sessions/")).map(([, d]) => d).sort((a, b) => a.date.localeCompare(b.date));
+test("séance faite puis déplacée : toujours cochée", { hash: "#sport", db: { ...w1, ...s1({ doneDates: ["2027-01-05"] }) } }, async t => {
+  await move(t, "2027-01-07"); await t.dialog.waitFor({ state: "detached" }); assert.deepEqual((await sessionsIn(t.data)).map(s => [s.date, s.doneDates]), [["2027-01-07", ["2027-01-07"]]]); await t.main.locator(".tick").waitFor();
+});
+test("séance répétée faite puis déplacée seule : toujours cochée", { hash: "#sport", db: { ...w1, ...s1({ weekly: true, date: "2026-12-29", doneDates: ["2026-12-29", "2027-01-05"] }) } }, async t => {
+  await move(t, "2027-01-07"); await t.dialog.waitFor({ state: "detached" }); const [old, one] = await sessionsIn(t.data); assert.deepEqual([one.date, one.weekly, one.doneDates, old.skippedDates], ["2027-01-07", false, ["2027-01-07"], ["2027-01-05"]]);
+});
+test("série déplacée : le passé et les séances cochées sont gardés", { hash: "#sport", db: { ...w1, ...s1({ weekly: true, date: "2026-12-29", doneDates: ["2026-12-29", "2027-01-05"] }) } }, async t => {
+  await move(t, "2027-01-04", true); await t.dialog.waitFor({ state: "detached" }); const [old, next] = await sessionsIn(t.data); assert.deepEqual([old.until, next.date, next.doneDates], ["2027-01-05", "2027-01-04", ["2027-01-04"]]);
+  assert.equal(await t.main.locator("button.card").count(), 1); await t.page.locator("#prev").click(); assert.equal(await t.main.locator("button.card").count(), 1);
+});
+test("série avancée avant sa séance précédente : refusée, sans doublon", { hash: "#sport", db: { ...w1, ...s1({ weekly: true, date: "2026-12-22" }) } }, async t => {
+  await move(t, "2026-12-29", true); await see(t.page.locator("#toast"), "Choisis un jour après la séance précédente, mardi 29 décembre."); await btnCancel(t); assert.equal((await sessionsIn(t.data)).length, 1);
+});
+test("première séance d'une série avancée de deux semaines : permise", { hash: "#sport", db: { ...w1, ...s1({ weekly: true }) } }, async t => {
+  await move(t, "2026-12-22", true); await t.dialog.waitFor({ state: "detached" }); assert.deepEqual((await sessionsIn(t.data)).map(s => s.date), ["2026-12-22"]);
+});
+const weighings = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`weights/2026-12-${String(10 + i)}`, { kg: 70 + i }]));
+test("pesée supprimée après confirmation, même ancienne", { hash: "#reglages", db: weighings }, async ({ page, main, dialog, btn, data }) => {
+  const count = async () => Object.keys(await data()).filter(p => p.startsWith("weights/")).length;
+  await btn("Supprimer la pesée du samedi 19 décembre", main).click(); await see(dialog, "79 kg"); await btn("Annuler", dialog).click(); assert.equal(await count(), 10);
+  await btn("Supprimer la pesée du samedi 19 décembre", main).click(); await btn("Supprimer", dialog).click(); await dialog.waitFor({ state: "detached" }); assert.equal(await count(), 9); assert.equal(await main.getByText("79 kg").count(), 0);
+  await main.getByText("Pesées plus anciennes").click(); await btn("Supprimer la pesée du jeudi 10 décembre", main).click(); await btn("Supprimer", dialog).click(); await dialog.waitFor({ state: "detached" }); assert.equal(await count(), 8);
 });
 test("première fois : les critères se renseignent", { hash: "#reglages" }, async ({ main, dialog, btn, data }) => {
   await btn("Renseigner", main).click(); const values = { "Mes critères": "Sans porc", "Minimum par jour": 2500, "Cible par jour": 3000, "Déjeuner au CROUS": 700, "Protéines par jour": 100, "Plats avec gluten": 3, "Temps de cuisine en semaine": 25, "Temps de cuisine le week-end": 40, "Budget minimum": 40, "Budget maximum": 70, "Matériel": "four, poêle" };

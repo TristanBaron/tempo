@@ -49,12 +49,13 @@ function toCourses(e, today) {
 }
 const order = c => c.date + c.start + c.id;
 
-// À partir d'aujourd'hui, le calendrier fait foi. Avant, les cours connus restent ; il complète seulement les jours vides.
-function merge(known, received, today) {
+// Ce qui est à venir suit le calendrier. Les cours passés restent, ceux d'aujourd'hui compris ; il complète seulement les jours vides.
+function merge(known, received, today, time) {
+  const ids = new Set(received.map(c => c.id)), over = known.filter(c => c.date === today && c.end && c.end <= time);
   const filled = new Set(known.map(c => c.date)), first = addDays(today, -PAST), last = addDays(today, HORIZON);
   const next = received.filter(c => c.date >= first && c.date < last && (c.date >= today || !filled.has(c.date)));
-  if (!next.some(c => c.date >= today) && known.some(c => c.date >= today)) throw new ReadError("Calendrier reçu vide : derniers cours conservés.");
-  return [...known.filter(c => c.date < today), ...next].sort((a, b) => (order(a) < order(b) ? -1 : 1));
+  if (!next.some(c => c.date >= today) && known.some(c => c.date >= today && !over.includes(c))) throw new ReadError("Calendrier reçu vide : derniers cours conservés.");
+  return [...known.filter(c => c.date < today), ...over.filter(c => !ids.has(c.id)), ...next].sort((a, b) => (order(a) < order(b) ? -1 : 1));
 }
 
 export function createCourses({ db, icsUrl, now = () => new Date(), fetchText = fetchCalendar, log = console.error }) {
@@ -63,9 +64,9 @@ export function createCourses({ db, icsUrl, now = () => new Date(), fetchText = 
 
   async function update() {
     try {
-      const events = parse(await fetchText(checkLink(icsUrl))), today = todayParis(now()), received = events.flatMap(e => toCourses(e, today)), docs = db.list("courses");
+      const events = parse(await fetchText(checkLink(icsUrl))), { date: today, time } = parisParts(now()), received = events.flatMap(e => toCourses(e, today)), docs = db.list("courses");
       const weeks = new Map(docs.map(d => [d.id, []]));
-      for (const c of merge(docs.flatMap(d => d.courses), received, today)) {
+      for (const c of merge(docs.flatMap(d => d.courses), received, today, time)) {
         const monday = mondayOf(c.date);
         if (!weeks.has(monday)) weeks.set(monday, []);
         weeks.get(monday).push(c);

@@ -1,5 +1,6 @@
 import { formatDay, mondayOf } from "../dates.js";
 import { suggestKcal } from "../weight.js";
+import { iconButton } from "./cards.js";
 import { button, closeDialog, empty, h, openDialog, openForm, toast } from "./dom.js";
 import { coursesNotice } from "./shared.js";
 import { waitingText } from "./status.js";
@@ -33,6 +34,8 @@ const weigh = (state, actions) => openForm("Noter mon poids", [
 
 const confirm = (title, text, action, onYes) => openDialog(h("h2", {}, title), h("p", {}, text),
   h("div", { className: "actions" }, button(action, onYes, { className: "primary" }), button("Annuler", closeDialog)));
+const weighing = (actions, w) => h("div", { className: "ing weighing" }, h("span", {}, formatDay(w.date)), h("span", {}, h("strong", {}, `${n(w.kg)} kg`),
+  iconButton("close", `Supprimer la pesée du ${formatDay(w.date)}`, () => confirm("Supprimer cette pesée ?", `${n(w.kg)} kg, ${formatDay(w.date)}.`, "Supprimer", async () => { if (await actions.save(s => s.remove("weights/" + w.date))) closeDialog(); }))));
 const lost = n => (n ? ` ${waitingText(n)} : ${n > 1 ? "elles seront perdues" : "elle sera perdue"}.` : "");
 const signOut = async actions => {
   const { pending } = await actions.sync();
@@ -58,7 +61,8 @@ export function render(root, state, actions) {
         h("div", { className: "panel pad" }, advice && h("p", {}, advice.reason),
         advice?.change ? button(`Passer à ${n(s.kcalTarget + advice.change)}, soit ${advice.change > 0 ? "+" : "−"}200 kcal par jour`,
           () => actions.save(st => st.patch("settings/meals", { kcalTarget: s.kcalTarget + advice.change, kcalChangedAt: state.today })), { className: "primary" }) : null,
-        weights.slice(0, 8).map(w => h("div", { className: "ing" }, h("span", {}, formatDay(w.date)), h("strong", {}, `${n(w.kg)} kg`))))),
+        weights.slice(0, 8).map(w => weighing(actions, w)),
+        weights.length > 8 && h("details", {}, h("summary", {}, "Pesées plus anciennes"), weights.slice(8).map(w => weighing(actions, w))))),
       h("section", { style: "margin-top:26px" }, h("div", { className: "head" }, h("h2", {}, "Mes cours"), button("Actualiser", actions.refreshCourses)), coursesNotice(state, mondayOf(state.today))),
       h("section", { style: "margin-top:26px" }, h("div", { className: "head" }, h("h2", {}, "Cet appareil")),
         h("p", { className: "note" }, state.offline ? "Tes données sont gardées ici pour marcher sans réseau. Te déconnecter les efface de cet appareil." : "Hors ligne indisponible sur ce navigateur."),

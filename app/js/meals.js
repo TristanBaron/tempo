@@ -8,6 +8,8 @@ export const UNITS = ["g", "ml", "pièce"];
 export const AISLES = ["Fruits et légumes", "Viandes et poissons", "Œufs et frais", "Épicerie", "Boissons végétales", "Surgelés", "Autres"];
 const TOLERANCES = ["aucune", "gluten", "lactose"];
 export const mealId = m => `${m.date}_${m.slot}`;
+// Ordre des repas dans le temps : « collation » vient après « matin », pas avant comme dans l'alphabet.
+const order = id => { const [date, slot] = id.split("_"); return date + SLOTS.indexOf(slot); };
 export const expectedSlots = date => (isWeekend(date) ? SLOTS : SLOTS.filter(s => s !== "midi"));
 
 export function validateMeal(raw) {
@@ -67,7 +69,7 @@ export function validateWeek(all, settings, monday) {
     if (count && (tolerant(addDays(date, -1)) || (date === addDays(monday, 6) && tolerant(addDays(date, 1))))) problems.push(`${date} : gluten ou lactose deux jours de suite.`);
     if (!isWeekend(date) && byId.get(`${date}_matin`)?.tolerance !== "aucune" && byId.has(`${date}_matin`))
       problems.push(`${date} : le shake du matin contient du gluten ou du lactose.`);
-    for (const m of day) if (m.batchOf && !(byId.has(m.batchOf) && m.batchOf < mealId(m) && !byId.get(m.batchOf).batchOf))
+    for (const m of day) if (m.batchOf && !(byId.has(m.batchOf) && order(m.batchOf) < order(mealId(m)) && !byId.get(m.batchOf).batchOf))
       problems.push(`${date} : « ${m.title} » est un plat en double sans repas d'origine avant lui.`);
   }
   if (tolerated > settings.toleranceMax) problems.push(`${tolerated} plats avec gluten ou lactose, maximum ${settings.toleranceMax}.`);
@@ -86,7 +88,7 @@ export function swapMeals(meals, a, b) {
     const next = { ...m };
     if (to) [next.date, next.slot] = to.split("_");
     if (other[m.batchOf]) next.batchOf = other[m.batchOf];
-    if (next.batchOf && next.batchOf >= mealId(next)) throw new Error("Impossible : tu mangerais les restes avant d'avoir cuisiné le plat.");
+    if (next.batchOf && order(next.batchOf) >= order(mealId(next))) throw new Error("Impossible : tu mangerais les restes avant d'avoir cuisiné le plat.");
     changed.push(next);
   }
   return changed;

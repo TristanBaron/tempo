@@ -86,3 +86,10 @@ test("repas à une date impossible : illisible, sans bloquer les autres", () => 
   const { meals, invalid } = readMeals([meal(M, "soir"), ...["2027-99-99", "2027-02-30", "20270-01-05"].map(d => meal(d, "soir"))]);
   assert.deepEqual([meals.length, invalid], [1, 3]);
 });
+test("plat resservi le même jour : seulement après avoir été cuisiné", () => {
+  const twin = (slot, from, date = M) => validateWeek(at(week(), date, slot, { batchOf: `${date}_${from}`, ingredients: [] }), settings, M).filter(p => /double/.test(p)).length;
+  assert.deepEqual([twin("collation", "matin"), twin("soir", "collation"), twin("soir", "matin"), twin("collation", "midi", "2027-01-09")], [0, 0, 0, 0]);
+  assert.deepEqual([twin("matin", "collation"), twin("collation", "soir"), twin("midi", "collation", "2027-01-09")], [1, 1, 1]);
+  const w = at(week(), "2027-01-06", "collation", { batchOf: `${M}_matin`, ingredients: [] });
+  assert.equal(swapMeals(w, `${M}_matin`, "2027-01-06_matin").find(m => m.batchOf).batchOf, "2027-01-06_matin"); assert.throws(() => swapMeals(w, `${M}_matin`, "2027-01-07_matin"), /restes/);
+});

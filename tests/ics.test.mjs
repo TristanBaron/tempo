@@ -43,3 +43,9 @@ test("contenu invalide refusé, sans recopier le contenu reçu", () => {
   for (const bad of ["", "<html>secret</html>", "BEGIN:VCALENDAR\r\n" + A, ics(vevent("a", ":secret", ":x")), ics("BEGIN:VEVENT\r\nSUMMARY:secret\r\nEND:VEVENT\r\n")])
     assert.throws(() => parseIcs(bad), e => /calendrier/i.test(e.message) && !e.message.includes("secret"));
 });
+test("autre fuseau converti, fuseau inconnu lu à l'heure de Paris", () => {
+  const start = (zone, time = "20270105T090000") => at(parseIcs(ics(vevent("z", `;TZID=${zone}:${time}`, `;TZID=${zone}:${time}`)))[0].start);
+  assert.deepEqual(["Europe/London", '"America/New_York"', "UTC", "/exemple.org/Europe/London", "Asia/Kolkata"].map(z => start(z)), ["09:00", "14:00", "09:00", "09:00", "03:30"].map(h => `2027-01-05T${h}:00.000Z`));
+  assert.deepEqual(["Europe/Paris", "Romance Standard Time", "Perso"].map(z => start(z)), Array(3).fill("2027-01-05T08:00:00.000Z"));
+  assert.deepEqual([start("Europe/London", "20270329T090000"), start("America/New_York", "20270314T090000"), start("America/New_York", "20270313T090000")], ["2027-03-29T08:00:00.000Z", "2027-03-14T13:00:00.000Z", "2027-03-13T14:00:00.000Z"]);
+});

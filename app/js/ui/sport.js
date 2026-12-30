@@ -21,15 +21,16 @@ export function openSession(state, actions, s, date) {
     h("div", { className: "actions" },
       button(done ? "Marquer non faite" : "Marquer faite", () => act(st => { const { doneDates } = latest(); return st.patch(path, { doneDates: done ? doneDates.filter(d => d !== date) : [...new Set([...doneDates, date])] }); }), { className: "primary" }),
       button("Déplacer", () => openForm("Déplacer la séance", [...when(date, s.time), ...(s.weekly ? [{ name: "all", label: "Déplacer aussi toutes les suivantes", type: "checkbox" }] : [])], v => actions.save(async st => {
-        const now = latest();
+        const now = latest(), wasDone = now.doneDates.includes(date) ? [v.date] : [];
         if (!s.weekly || v.all) {
           // La série garde son passé : elle s'arrête ici et une nouvelle prend la suite.
-          if (!s.weekly) return st.patch(path, { date: v.date, time: v.time });
-          const shift = daysBetween(date, v.date);
-          await st.create("sessions", { ...copy(now), date: v.date, time: v.time, skippedDates: now.skippedDates.filter(d => d > date).map(d => addDays(d, shift)), ...(now.until && { until: addDays(now.until, shift) }) });
+          if (!s.weekly) return st.patch(path, { date: v.date, time: v.time, doneDates: wasDone });
+          const shift = daysBetween(date, v.date), before = addDays(date, -7), moved = list => list.filter(d => d >= date).map(d => addDays(d, shift));
+          if (now.date < date && v.date <= before) throw new Error(`Choisis un jour après la séance précédente, ${formatDay(before)}.`);
+          await st.create("sessions", { ...copy(now), date: v.date, time: v.time, skippedDates: moved(now.skippedDates), doneDates: moved(now.doneDates), ...(now.until && { until: addDays(now.until, shift) }) });
           return s.date === date ? st.remove(path) : st.patch(path, { until: date });
         }
-        await st.create("sessions", { ...copy(now), date: v.date, time: v.time, weekly: false });
+        await st.create("sessions", { ...copy(now), date: v.date, time: v.time, weekly: false, doneDates: wasDone });
         await skip(st);
       }))),
       button(s.weekly ? "Annuler cette séance" : "Supprimer", () => act(s.weekly ? skip : st => st.remove(path)), { className: "danger" }),
