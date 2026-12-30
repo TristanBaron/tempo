@@ -48,6 +48,11 @@ export function openDb(file, { now = () => new Date() } = {}) {
     setRev: raw.prepare("UPDATE meta SET value = ? WHERE key = 'rev'"),
     seen: raw.prepare("SELECT 1 FROM applied WHERE id = ?"),
     remember: raw.prepare("INSERT INTO applied VALUES (?, ?)"),
+    setMeta: raw.prepare("INSERT INTO meta VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value"),
+    session: raw.prepare("SELECT last_used FROM sessions WHERE hash = ?"),
+    touch: raw.prepare("INSERT INTO sessions VALUES (?, ?) ON CONFLICT (hash) DO UPDATE SET last_used = excluded.last_used"),
+    endSession: raw.prepare("DELETE FROM sessions WHERE hash = ?"),
+    endOld: raw.prepare("DELETE FROM sessions WHERE last_used < ?"),
   };
   const epoch = sql.meta.get("epoch").value;
   const readRev = () => Number(sql.meta.get("rev").value);
@@ -101,6 +106,16 @@ export function openDb(file, { now = () => new Date() } = {}) {
         const docs = (reset ? sql.all.all() : sql.since.all(since)).map(d => ({ path: d.path, data: d.data && JSON.parse(d.data), rev: d.rev }));
         return { epoch, rev, reset, docs, results };
       }, "DEFERRED");
+    },
+    password: () => sql.meta.get("password")?.value,
+    // Changer le mot de passe déconnecte tous les appareils.
+    setPassword: value => transaction(() => { sql.setMeta.run("password", value); raw.exec("DELETE FROM sessions"); }),
+    sessions: {
+      lastUsed: hash => sql.session.get(hash)?.last_used,
+      touch: (hash, at) => { sql.touch.run(hash, at); },
+      end: hash => { sql.endSession.run(hash); },
+      endBefore: at => { sql.endOld.run(at); },
+      endAll: () => raw.exec("DELETE FROM sessions"),
     },
     close: () => raw.close(),
   };

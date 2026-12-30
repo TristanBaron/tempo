@@ -44,15 +44,26 @@ Ce guide utilise TrueNAS. Avec Docker Compose seul, le même fichier convient au
 
 5. Ouvrir `/api/health` à l'adresse choisie. La réponse attendue est `{"ok":true}`.
 
+6. Choisir le mot de passe. Dans TrueNAS : Apps > `tempo` > Workloads > icône du shell, puis :
+
+   ```bash
+   node server/cli.js mot-de-passe
+   ```
+
+   Rien ne s'affiche pendant la saisie. La même commande permet de le changer plus tard : tous les appareils sont alors déconnectés.
+
 ## Variables
 
 | Variable | Rôle |
 |---|---|
-| `PUBLIC_URL` | Adresse HTTPS de l'app (utilisée dans une prochaine version) |
+| `PUBLIC_URL` | Adresse HTTPS exacte de l'app. Les demandes venant d'une autre adresse sont refusées |
 | `MENUS_KEY` | Clé d'envoi des menus, 32 caractères au minimum |
 | `PORT` | Port dans le conteneur, 8080 par défaut |
+| `DATA_DIR` | Dossier des données dans le conteneur, `/data` par défaut |
 
 Ces valeurs se règlent sur le serveur. Elles ne doivent jamais être ajoutées au dépôt.
+
+Le proxy doit transmettre l'adresse du visiteur dans `X-Forwarded-For`. Sans elle, tous les essais de connexion ratés comptent pour une seule adresse.
 
 ## Mise à jour
 

@@ -60,8 +60,11 @@ npm test
 Pour démarrer le serveur sur `http://localhost:8080` :
 
 ```bash
+node server/cli.js mot-de-passe
 node server/main.js
 ```
+
+Les données vont dans le dossier `data/`, ignoré par Git.
 
 ## Héberger Tempo
 

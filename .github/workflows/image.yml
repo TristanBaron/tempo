@@ -43,7 +43,7 @@ jobs:
           cache-from: type=gha
       - name: Vérifier que le conteneur démarre
         run: |
-          docker run -d --name essai --read-only -p 8080:8080 tempo:essai
+          docker run -d --name essai --read-only --tmpfs /data:uid=568,gid=568,mode=700 -p 8080:8080 tempo:essai
           for i in $(seq 20); do curl -fsS http://localhost:8080/api/health && exit 0; sleep 1; done
           docker logs essai
           exit 1

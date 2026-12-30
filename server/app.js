@@ -1,51 +1,64 @@
 // Routes HTTP et contrôles d'accès.
 import { createHash, timingSafeEqual } from "node:crypto";
+import { createAuth } from "./auth.js";
+import { clientIp, HttpError, readBody, readJson, reply } from "./http.js";
 
-const MAX_BODY = 1024 * 1024;
+const MAX_BODY = 1024 * 1024, MAX_LOGIN = 10 * 1024;
 const MIN_KEY = 32;
 
-class HttpError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
-}
-
 const digest = text => createHash("sha256").update(text).digest();
-function checkKey(req, key) {
-  if (!key || key.length < MIN_KEY) throw new HttpError(503, "Clé des menus non configurée.");
-  if (!timingSafeEqual(digest(req.headers["x-tempo-key"] ?? ""), digest(key))) throw new HttpError(401, "Clé refusée.");
-}
 
-async function readBody(req) {
-  const chunks = [];
-  let size = 0;
-  // Au-delà de la limite, le reste est lu sans être gardé : le client reçoit ainsi la réponse.
-  for await (const chunk of req) if ((size += chunk.length) <= MAX_BODY) chunks.push(chunk);
-  if (size > MAX_BODY) throw new HttpError(413, "Envoi trop volumineux.");
-  return Buffer.concat(chunks);
-}
+export function createApp({ db, publicUrl, menusKey, secureCookie, now, log = console.error } = {}) {
+  const auth = db && createAuth({ db, now, secureCookie });
+  const site = publicUrl && new URL(publicUrl).origin;
 
-function reply(res, status, data) {
-  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
-  res.end(JSON.stringify(data));
-}
-
-export function createApp({ menusKey, log = console.error } = {}) {
-  const routes = {
-    "/api/health": { GET: () => ({ ok: true }) },
-    // Essai de liaison avec la tâche Claude, retiré quand les menus arrivent.
-    "/api/essai": { POST: async req => { checkKey(req, menusKey); return { recu: (await readBody(req)).length }; } },
+  // Chaque route annonce son accès : public, page (notre site), session (notre site et connecté) ou key.
+  const access = {
+    public() {},
+    page(req) {
+      if (!site || req.headers.origin !== site) throw new HttpError(403, "Demande refusée.");
+    },
+    session(req, res) {
+      access.page(req);
+      const session = auth.check(req);
+      if (!session) throw new HttpError(401, "Connexion nécessaire.");
+      if (session.cookie) res.setHeader("Set-Cookie", session.cookie);
+    },
+    key(req) {
+      if (!menusKey || menusKey.length < MIN_KEY) throw new HttpError(503, "Clé des menus non configurée.");
+      if (!timingSafeEqual(digest(req.headers["x-tempo-key"] ?? ""), digest(menusKey))) throw new HttpError(401, "Clé refusée.");
+    },
   };
+  const routes = {
+    "/api/health": { GET: ["public", () => ({ ok: true })] },
+    // Essai de liaison avec la tâche Claude, retiré quand les menus arrivent.
+    "/api/essai": { POST: ["key", async req => ({ recu: (await readBody(req, MAX_BODY)).length })] },
+    ...(auth && {
+      "/api/login": { POST: ["page", async (req, res) => {
+        const body = await readJson(req, MAX_LOGIN);
+        res.setHeader("Set-Cookie", await auth.login(body?.password, clientIp(req)));
+      }] },
+      "/api/logout": { POST: ["page", (req, res) => { res.setHeader("Set-Cookie", auth.logout(req)); }] },
+      "/api/logout-all": { POST: ["session", (req, res) => { res.setHeader("Set-Cookie", auth.logoutAll()); }] },
+    }),
+  };
+
   return async (req, res) => {
     const path = req.url.split("?")[0];
     try {
       const route = Object.hasOwn(routes, path) ? routes[path] : null;
       if (!route) throw new HttpError(404, "Adresse inconnue.");
       if (!Object.hasOwn(route, req.method)) throw new HttpError(405, "Méthode refusée.");
-      reply(res, 200, await route[req.method](req));
+      const [kind, run] = route[req.method];
+      access[kind](req, res);
+      const data = await run(req, res);
+      reply(res, data === undefined ? 204 : 200, data);
     } catch (e) {
-      if (req.destroyed && !req.complete) return; // Le client est parti.
+      if (req.destroyed && !req.complete && !(e instanceof HttpError)) return; // Le client est parti.
+      const known = e instanceof HttpError;
       // Le journal garde l'adresse et le type d'erreur, jamais le contenu reçu.
-      if (!(e instanceof HttpError)) log(`${req.method} ${path} : ${e.name}`);
-      reply(res, e instanceof HttpError ? e.status : 500, { error: e instanceof HttpError ? e.message : "Erreur interne." });
+      if (!known) log(`${req.method} ${path} : ${e.name}`);
+      reply(res, known ? e.status : 500, { error: known ? e.message : "Erreur interne." });
     }
   };
 }
