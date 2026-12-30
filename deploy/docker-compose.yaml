@@ -1,0 +1,15 @@
+# Remplacer POOL, ADRESSE_DE_TEMPO et la clé sur le serveur, jamais dans le dépôt.
+services:
+  tempo:
+    image: ghcr.io/tristanbaron/tempo:nas
+    user: "568:568"
+    restart: unless-stopped
+    init: true
+    environment:
+      TZ: Europe/Paris
+      PUBLIC_URL: https://ADRESSE_DE_TEMPO
+      MENUS_KEY: REMPLACER_PAR_LA_CLE
+    ports:
+      - "30095:8080"
+    volumes:
+      - /mnt/POOL/tempo/data:/data

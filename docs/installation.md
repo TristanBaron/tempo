@@ -1,6 +1,6 @@
 # Installer Tempo
 
-Ce guide utilise TrueNAS. Avec Docker Compose seul, le fichier `deploy/truenas.yaml` convient aussi.
+Ce guide utilise TrueNAS. Avec Docker Compose seul, le même fichier convient aussi : adapter le chemin des données, puis lancer `docker compose up -d`.
 
 > Le serveur est en construction : pour l'instant, il répond seulement au contrôle de santé.
 
@@ -20,7 +20,25 @@ Ce guide utilise TrueNAS. Avec Docker Compose seul, le fichier `deploy/truenas.y
    openssl rand -hex 32
    ```
 
-3. Dans TrueNAS : Apps > Discover Apps > ⋮ > Install via YAML, nom `tempo`. Coller [`deploy/truenas.yaml`](../deploy/truenas.yaml) et remplacer les repères.
+3. Dans TrueNAS : Apps > Discover Apps > ⋮ > Install via YAML, nom `tempo`. Coller ce contenu, puis remplacer `POOL`, `ADRESSE_DE_TEMPO` et `REMPLACER_PAR_LA_CLE`. C'est le fichier [`deploy/docker-compose.yaml`](../deploy/docker-compose.yaml).
+
+   ```yaml
+   # Remplacer POOL, ADRESSE_DE_TEMPO et la clé sur le serveur, jamais dans le dépôt.
+   services:
+     tempo:
+       image: ghcr.io/tristanbaron/tempo:nas
+       user: "568:568"
+       restart: unless-stopped
+       init: true
+       environment:
+         TZ: Europe/Paris
+         PUBLIC_URL: https://ADRESSE_DE_TEMPO
+         MENUS_KEY: REMPLACER_PAR_LA_CLE
+       ports:
+         - "30095:8080"
+       volumes:
+         - /mnt/POOL/tempo/data:/data
+   ```
 
 4. Placer un proxy HTTPS (nginx, par exemple) devant `http://IP_LOCALE_DU_SERVEUR:30095`.
 
