@@ -19,9 +19,9 @@ let failed = 0;
 const queue = [];
 const test = (...args) => queue.push(args);
 // login : false pour arriver sans session. install : horloge pilotée par le test. before : préparation de la page.
-async function run(kind, name, { db: docs = {}, events = [], hash = "", width = 390, login = true, password, install = false, before } = {}, fn) {
+async function run(kind, name, { db: docs = {}, events = [], hash = "", width = 390, login = true, password, install = false, before, courses } = {}, fn) {
   if (process.argv[2] && !name.includes(process.argv[2])) return;
-  const at = new Date(NOW), server = await startServer({ docs: { ...courseDocs(events), ...docs }, now: () => at, password });
+  const at = new Date(NOW), server = await startServer({ docs: { ...courseDocs(events), ...docs }, now: () => at, password, courses: courses && { refresh: () => courses(server.db) } });
   const ctx = await browsers[kind].newContext({ viewport: { width, height: 800 }, serviceWorkers: "block" });
   if (login) await ctx.addCookies([server.cookie]);
   await ctx.route(u => !u.href.startsWith(server.url), r => r.abort());
@@ -285,6 +285,18 @@ test("échange de repas hors ligne : un seul lot, retrouvé sur le serveur", { h
 test("modification refusée : expliquée et annulée", { hash: "#taches" }, async ({ page, main, data }) => {
   await page.getByLabel("Nouvelle tâche").fill("x".repeat(70 * 1024)); await page.keyboard.press("Enter");
   await see(message(page), "Modification refusée par le serveur, j'ai remis la version précédente."); await until(async () => (await main.getByRole("checkbox").count()) === 0, "tâche retirée"); await data();
+});
+test("cours actualisés à la demande", { hash: "#reglages", courses: async db => db.write([{ type: "put", path: "status/courses", data: { readAt: NOW, error: null } }]) }, async ({ page, main, btn }) => {
+  await see(main, "Cours lus à 07:55"); await btn("Actualiser", main).click(); await see(main, "Cours lus à 08:00"); await see(message(page), "Cours actualisés.");
+});
+test("cours : erreur du calendrier affichée après « Actualiser »", { hash: "#reglages", courses: async db => db.write([{ type: "put", path: "status/courses", data: { readAt: "2027-01-05T06:55:00Z", error: "Calendrier injoignable." } }]) }, async ({ page, main, btn }) => {
+  await btn("Actualiser", main).click(); await see(main, "Calendrier injoignable. Dernière lecture à 07:55."); assert.notEqual(await message(page).innerText(), "Cours actualisés.");
+});
+test("actualiser les cours : erreur du serveur signalée", { hash: "#reglages" }, async ({ page, main, btn }) => {
+  await see(main, "Cours lus à 07:55"); await page.route("**/api/courses", r => r.fulfill({ status: 500, body: "{}" })); await btn("Actualiser", main).click(); await see(message(page), "Cours non actualisés. Réessaie plus tard.");
+});
+test("actualiser les cours sans réseau : expliqué", { hash: "#reglages" }, async ({ page, main, btn, ctx }) => {
+  await see(main, "Cours lus à 07:55"); await ctx.setOffline(true); await btn("Actualiser", main).click(); await see(message(page), "Il faut du réseau pour actualiser les cours."); await see(main, "Cours lus à 07:55");
 });
 test("aucune trace de la génération dans l'app", { hash: "#repas", db: { "settings/meals": settings } }, async ({ page, main }) => {
   await see(main, /Pas encore de menus/); assert.equal(await page.getByRole("button", { name: /Générer|Compléter|Changer ce plat/ }).count(), 0);

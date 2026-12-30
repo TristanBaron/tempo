@@ -1,0 +1,86 @@
+// Lit l'emploi du temps et range les cours par semaine. Une lecture ratée ne supprime jamais rien.
+import { parseCourse } from "../app/js/courses.js";
+import { addDays, mondayOf, todayParis } from "../app/js/dates.js";
+import { parseIcs } from "./ics.js";
+
+const HORIZON = 500, PAST = 28; // jours suivis, et jours passés consultables dans l'app
+const PAUSE = 60e3;
+
+// Message prévu pour l'écran : jamais le lien, qui donne accès à l'emploi du temps.
+class ReadError extends Error {}
+
+export async function fetchCalendar(url, { timeout = 20e3, limit = 5 * 1024 * 1024 } = {}) {
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(timeout) });
+    if (r.status !== 200) { await r.body?.cancel(); throw new ReadError(`Lecture du calendrier impossible : code ${r.status}.`); }
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of r.body) {
+      if ((size += chunk.length) > limit) throw new ReadError("Calendrier trop volumineux.");
+      chunks.push(chunk);
+    }
+    return Buffer.concat(chunks).toString("utf8");
+  } catch (e) {
+    if (e instanceof ReadError) throw e;
+    throw new ReadError(e.name === "TimeoutError" ? "Le calendrier n'a pas répondu à temps." : "Calendrier injoignable.");
+  }
+}
+
+function checkLink(link) {
+  if (!link) throw new ReadError("Lien des cours non configuré.");
+  const url = URL.parse(link.trim().replace(/^webcals?:/i, "https:"));
+  if (!url || !["http:", "https:"].includes(url.protocol)) throw new ReadError("Lien des cours invalide.");
+  return url.href;
+}
+
+function parse(text) {
+  try { return parseIcs(text); } catch (e) { throw new ReadError(e.message); }
+}
+const toCourse = e => {
+  const time = ms => (e.allDay ? { date: todayParis(new Date(ms)) } : { dateTime: new Date(ms).toISOString() });
+  return parseCourse({ id: e.uid, summary: e.title, location: e.location, description: e.description, start: time(e.start), end: time(e.end) });
+};
+const order = c => c.date + c.start + c.id;
+
+// À partir d'aujourd'hui, le calendrier fait foi. Avant, les cours connus restent ; il complète seulement les jours vides.
+function merge(known, received, today) {
+  const filled = new Set(known.map(c => c.date)), first = addDays(today, -PAST), last = addDays(today, HORIZON);
+  const next = received.filter(c => c.date >= first && c.date < last && (c.date >= today || !filled.has(c.date)));
+  if (!next.some(c => c.date >= today) && known.some(c => c.date >= today)) throw new ReadError("Calendrier reçu vide : derniers cours conservés.");
+  return [...known.filter(c => c.date < today), ...next].sort((a, b) => (order(a) < order(b) ? -1 : 1));
+}
+
+export function createCourses({ db, icsUrl, now = () => new Date(), fetchText = fetchCalendar, log = console.error }) {
+  const status = () => db.get("status/courses") ?? { readAt: null, error: null };
+  const report = doc => ({ type: "put", path: "status/courses", data: doc });
+
+  async function update() {
+    try {
+      const received = parse(await fetchText(checkLink(icsUrl))).map(toCourse), docs = db.list("courses");
+      const weeks = new Map(docs.map(d => [d.id, []]));
+      for (const c of merge(docs.flatMap(d => d.courses), received, todayParis(now()))) {
+        const monday = mondayOf(c.date);
+        if (!weeks.has(monday)) weeks.set(monday, []);
+        weeks.get(monday).push(c);
+      }
+      // Une semaine identique n'est pas réécrite par la base, les appareils ne la reçoivent donc pas à nouveau.
+      db.write([...[...weeks].map(([monday, courses]) => (courses.length ? { type: "put", path: "courses/" + monday, data: { courses } } : { type: "remove", path: "courses/" + monday })),
+        report({ readAt: now().toISOString(), error: null })]);
+    } catch (e) {
+      const known = e instanceof ReadError, error = known ? e.message : "Lecture du calendrier impossible.";
+      try {
+        const before = status();
+        if (before.error !== error) log(known ? `Cours : ${error}` : `Cours : ${e.name}`);
+        db.write([report({ ...before, error })]);
+      } catch (failure) { log(`Cours, état non enregistré : ${failure.name}`); }
+    }
+  }
+
+  let running = null, last = -Infinity;
+  const read = () => (running ??= (last = now().getTime(), update()).finally(() => { running = null; }));
+  return {
+    read,
+    // À la demande : une lecture par minute au plus.
+    refresh: () => running ?? (now().getTime() - last < PAUSE ? Promise.resolve() : read()),
+  };
+}

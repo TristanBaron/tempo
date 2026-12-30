@@ -56,7 +56,7 @@ export function render(root, state, actions) {
         advice?.change ? button(`Passer à ${n(s.kcalTarget + advice.change)}, soit ${advice.change > 0 ? "+" : "−"}200 kcal par jour`,
           () => actions.save(st => st.patch("settings/meals", { kcalTarget: s.kcalTarget + advice.change, kcalChangedAt: state.today })), { className: "primary" }) : null,
         weights.slice(0, 8).map(w => h("div", { className: "ing" }, h("span", {}, formatDay(w.date)), h("strong", {}, `${n(w.kg)} kg`))))),
-      h("section", { style: "margin-top:26px" }, h("div", { className: "head" }, h("h2", {}, "Mes cours"), button("Actualiser", actions.sync)), coursesNotice(state, mondayOf(state.today))),
+      h("section", { style: "margin-top:26px" }, h("div", { className: "head" }, h("h2", {}, "Mes cours"), button("Actualiser", actions.refreshCourses)), coursesNotice(state, mondayOf(state.today))),
       h("section", { style: "margin-top:26px" }, h("div", { className: "head" }, h("h2", {}, "Cet appareil")),
         h("p", { className: "note" }, state.offline ? "Tes données sont gardées ici pour marcher sans réseau. Te déconnecter les efface de cet appareil." : "Hors ligne indisponible sur ce navigateur."),
         h("div", { className: "actions" }, button("Se déconnecter", () => signOut(actions)), button("Déconnecter tous les appareils", () => signOutAll(actions)))))));

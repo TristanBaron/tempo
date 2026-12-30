@@ -16,7 +16,7 @@ const HEADERS = {
 
 const digest = text => createHash("sha256").update(text).digest();
 
-export function createApp({ db, site, publicUrl, menusKey, secureCookie, now, log = console.error } = {}) {
+export function createApp({ db, courses, site, publicUrl, menusKey, secureCookie, now, log = console.error } = {}) {
   const auth = db && createAuth({ db, now, secureCookie });
   const origin = publicUrl && new URL(publicUrl).origin;
 
@@ -48,6 +48,7 @@ export function createApp({ db, site, publicUrl, menusKey, secureCookie, now, lo
       }] },
       "/api/logout": { POST: ["page", (req, res) => { res.setHeader("Set-Cookie", auth.logout(req)); }] },
       "/api/logout-all": { POST: ["session", (req, res) => { res.setHeader("Set-Cookie", auth.logoutAll()); }] },
+      "/api/courses": { POST: ["session", async () => { await courses?.refresh(); }] },
       "/api/sync": { POST: ["session", async req => {
         const body = await readJson(req, MAX_BODY);
         if (!Array.isArray(body?.ops) || body.ops.length > MAX_OPS) throw new HttpError(400, "Contenu invalide.");

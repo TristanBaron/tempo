@@ -1,0 +1,88 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import { once } from "node:events";
+import { createCourses, fetchCalendar } from "../server/courses.js";
+import { openDb } from "../server/db.js";
+
+const vevent = (uid, start, end, o = "SUMMARY:TD - C\r\nLOCATION:Salle A101") => `BEGIN:VEVENT\r\nUID:${uid}\r\nDTSTART${start}\r\nDTEND${end}\r\n${o}\r\nEND:VEVENT\r\n`;
+const ics = (...e) => "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" + e.join("") + "END:VCALENDAR\r\n";
+const course = (uid, day, hour = "08", room = "A101") => vevent(uid, `:${day}T${hour}1500Z`, `:${day}T${hour}4500Z`, `SUMMARY:TD - GI2 INFO Anglais G01\r\nLOCATION:Salle ${room}\r\nDESCRIPTION:MARTIN Claire`);
+const LINK = "https://calendrier.exemple/secret.ics", MINUTE = 6e4;
+
+// Mercredi 6 janvier 2027, 8 h à Paris.
+function world(t, feed, options = {}) {
+  const db = openDb(":memory:"), w = { db, feed, calls: 0, logs: [], at: Date.parse("2027-01-06T07:00:00Z") };
+  t.after(() => db.close());
+  w.courses = createCourses({ db, icsUrl: LINK, now: () => new Date(w.at), log: l => w.logs.push(l), fetchText: async url => { w.calls++; w.url = url; if (w.feed instanceof Error) throw w.feed; return w.feed; }, ...options });
+  w.weeks = () => Object.fromEntries(db.list("courses").map(d => [d.id, d.courses.map(c => c.id)]));
+  w.status = () => db.get("status/courses");
+  w.rev = id => db.raw.prepare("SELECT rev FROM docs WHERE path = ?").get("courses/" + id)?.rev;
+  return w;
+}
+const START = ics(course("mer", "20270106"), course("jeu", "20270107"), course("loin", "20270112"));
+
+test("cours rangés par semaine, au format de l'app", async t => {
+  const w = world(t, START); await w.courses.read();
+  assert.deepEqual(w.weeks(), { "2027-01-04": ["mer", "jeu"], "2027-01-11": ["loin"] });
+  assert.deepEqual(w.db.get("courses/2027-01-11").courses, [{ id: "loin", date: "2027-01-12", start: "09:15", end: "09:45", type: "TD", subject: "Anglais", room: "A101", teacher: "MARTIN Claire" }]);
+  assert.deepEqual(w.status(), { readAt: "2027-01-06T07:00:00.000Z", error: null });
+});
+test("lecture impossible : cours gardés, erreur claire, heure de la dernière réussite", async t => {
+  const w = world(t, START); await w.courses.read(); const before = w.weeks();
+  for (const [feed, message] of [[Object.assign(new Error("privé " + LINK)), "Lecture du calendrier impossible."], ["<html>", "Le lien n'a pas renvoyé un calendrier complet."], [START.slice(0, -40), "Le lien n'a pas renvoyé un calendrier complet."]]) {
+    w.at += 15 * MINUTE; w.feed = feed; await w.courses.read();
+    assert.deepEqual(w.weeks(), before); assert.deepEqual(w.status(), { readAt: "2027-01-06T07:00:00.000Z", error: message });
+  }
+  assert.ok(w.logs.length > 0); assert.ok(!JSON.stringify([w.logs, w.status()]).includes("secret"));
+  w.feed = START; await w.courses.read(); assert.equal(w.status().error, null);
+});
+test("calendrier vide : refusé s'il reste des cours à venir, accepté sinon", async t => {
+  const w = world(t, START); await w.courses.read(); w.feed = ics(); await w.courses.read();
+  assert.deepEqual([w.weeks()["2027-01-11"], w.status().error], [["loin"], "Calendrier reçu vide : derniers cours conservés."]);
+  w.at = Date.parse("2027-02-01T07:00:00Z"); await w.courses.read();
+  assert.deepEqual([w.status().error, w.weeks()["2027-01-11"]], [null, ["loin"]]);
+  const none = world(t, ics()); await none.courses.read(); assert.deepEqual([none.status().error, none.weeks()], [null, {}]);
+});
+test("salle modifiée, cours ajouté ou retiré : seules les semaines concernées changent", async t => {
+  const w = world(t, START); await w.courses.read(); const [a, b] = [w.rev("2027-01-04"), w.rev("2027-01-11")];
+  await w.courses.read(); assert.deepEqual([w.rev("2027-01-04"), w.rev("2027-01-11")], [a, b]);
+  w.feed = ics(course("mer", "20270106"), course("jeu", "20270107"), course("loin", "20270112", "08", "B204"), course("neuf", "20270113")); await w.courses.read();
+  assert.equal(w.rev("2027-01-04"), a); assert.equal(w.db.get("courses/2027-01-11").courses[0].room, "B204"); assert.deepEqual(w.weeks()["2027-01-11"], ["loin", "neuf"]);
+  w.feed = ics(course("mer", "20270106"), course("jeu", "20270107")); await w.courses.read(); assert.deepEqual(w.weeks(), { "2027-01-04": ["mer", "jeu"] });
+});
+test("jours passés : gardés s'ils disparaissent, complétés s'ils manquaient", async t => {
+  const w = world(t, ics(course("lun", "20270104"), course("mer", "20270106"), course("vieux", "20261001"))); await w.courses.read();
+  assert.deepEqual(w.weeks(), { "2027-01-04": ["lun", "mer"] });
+  w.feed = ics(course("mar", "20270105"), course("lun-bis", "20270104"), course("ven", "20270108")); await w.courses.read();
+  assert.deepEqual(w.weeks(), { "2027-01-04": ["lun", "mar", "ven"] });
+});
+test("heure de Paris au changement d'heure, journée entière, horizon", async t => {
+  const w = world(t, ics(vevent("h", ";TZID=Europe/Paris:20270326T080000", ";TZID=Europe/Paris:20270326T090000"), vevent("e", ";TZID=Europe/Paris:20270329T080000", ";TZID=Europe/Paris:20270329T090000"),
+    vevent("j", ";VALUE=DATE:20270330", ";VALUE=DATE:20270331"), course("trop", "20290105"))); await w.courses.read();
+  assert.deepEqual(w.db.list("courses").flatMap(d => d.courses.map(c => [c.date, c.start])), [["2027-03-26", "08:00"], ["2027-03-29", "08:00"], ["2027-03-30", ""]]);
+});
+test("lien absent, mal écrit ou en webcal", async t => {
+  const none = world(t, START, { icsUrl: undefined }); await none.courses.read(); assert.deepEqual([none.status(), none.calls], [{ readAt: null, error: "Lien des cours non configuré." }, 0]);
+  for (const icsUrl of ["pas un lien", "file:///etc/passwd"]) { const bad = world(t, START, { icsUrl }); await bad.courses.read(); assert.deepEqual([bad.status().error, bad.calls], ["Lien des cours invalide.", 0]); }
+  const cal = world(t, START, { icsUrl: "webcal://calendrier.exemple/a.ics" }); await cal.courses.read(); assert.equal(cal.url, "https://calendrier.exemple/a.ics");
+});
+test("actualiser : une lecture par minute au plus, jamais deux à la fois", async t => {
+  const w = world(t, START); await Promise.all([w.courses.read(), w.courses.refresh(), w.courses.refresh()]); assert.equal(w.calls, 1);
+  w.at += 59e3; await w.courses.refresh(); assert.equal(w.calls, 1);
+  w.at += 2e3; await w.courses.refresh(); assert.equal(w.calls, 2);
+});
+test("panne de la base : ne fait pas tomber le serveur", async t => {
+  const w = world(t, START); w.db.raw.exec("CREATE TRIGGER panne BEFORE INSERT ON docs BEGIN SELECT RAISE(ABORT, 'disque'); END");
+  await w.courses.read(); assert.ok(w.logs.length > 0);
+});
+test("téléchargement : code, délai, taille, serveur absent", async t => {
+  const server = http.createServer((q, r) => { if (q.url === "/ok") r.end("été"); else if (q.url === "/500") { r.writeHead(500).end(); } else if (q.url === "/gros") { r.on("error", () => {}); for (let i = 0; i < 60; i++) r.write("x".repeat(1000)); r.end(); } else r.write("début"); }).listen(0, "127.0.0.1");
+  await once(server, "listening"); const base = `http://127.0.0.1:${server.address().port}`;
+  assert.equal(await fetchCalendar(base + "/ok"), "été");
+  await assert.rejects(fetchCalendar(base + "/500"), { message: "Lecture du calendrier impossible : code 500." });
+  await assert.rejects(fetchCalendar(base + "/lent", { timeout: 80 }), { message: "Le calendrier n'a pas répondu à temps." });
+  await assert.rejects(fetchCalendar(base + "/gros", { limit: 20e3 }), { message: "Calendrier trop volumineux." });
+  server.closeAllConnections(); server.close(); await once(server, "close");
+  await assert.rejects(fetchCalendar(base + "/ok"), { message: "Calendrier injoignable." });
+});

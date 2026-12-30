@@ -11,7 +11,7 @@ import { loadFiles } from "../server/static.js";
 export const site = loadFiles(fileURLToPath(new URL("../app", import.meta.url)));
 
 // password : seulement pour les tests de connexion, son calcul est lent.
-export async function startServer({ docs = {}, now = () => new Date(), password } = {}) {
+export async function startServer({ docs = {}, now = () => new Date(), password, courses } = {}) {
   const db = openDb(":memory:"), token = randomBytes(32).toString("base64url");
   if (password) await setPassword(db, password);
   const items = Object.entries(docs).map(([path, data]) => ({ type: "put", path, data }));
@@ -22,7 +22,7 @@ export async function startServer({ docs = {}, now = () => new Date(), password 
   await once(server, "listening");
   const url = `http://localhost:${server.address().port}`;
   // Change les fichiers servis, comme après une mise à jour.
-  const use = files => { app = createApp({ db, site: files, publicUrl: url, secureCookie: false, now }); };
+  const use = files => { app = createApp({ db, site: files, publicUrl: url, secureCookie: false, now, courses }); };
   use(site);
   return { url, db, use, stop(value) { down = value; if (value) server.closeAllConnections(); }, cookie: { name: "tempo", value: token, url, httpOnly: true, sameSite: "Strict" }, close() { server.closeAllConnections(); server.close(); db.close(); } };
 }

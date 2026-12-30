@@ -23,7 +23,7 @@ Ce guide utilise TrueNAS. Avec Docker Compose seul, le même fichier convient au
 3. Dans TrueNAS : Apps > Discover Apps > ⋮ > Install via YAML, nom `tempo`. Coller ce contenu, puis remplacer `POOL`, `ADRESSE_DE_TEMPO` et `REMPLACER_PAR_LA_CLE`. C'est le fichier [`deploy/docker-compose.yaml`](../deploy/docker-compose.yaml).
 
    ```yaml
-   # Remplacer POOL, ADRESSE_DE_TEMPO et la clé sur le serveur, jamais dans le dépôt.
+   # Remplacer POOL, ADRESSE_DE_TEMPO, la clé et le lien sur le serveur, jamais dans le dépôt.
    services:
      tempo:
        image: ghcr.io/tristanbaron/tempo:nas
@@ -34,6 +34,7 @@ Ce guide utilise TrueNAS. Avec Docker Compose seul, le même fichier convient au
          TZ: Europe/Paris
          PUBLIC_URL: https://ADRESSE_DE_TEMPO
          MENUS_KEY: REMPLACER_PAR_LA_CLE
+         ICS_URL: REMPLACER_PAR_LE_LIEN
        ports:
          - "30095:8080"
        volumes:
@@ -58,6 +59,7 @@ Ce guide utilise TrueNAS. Avec Docker Compose seul, le même fichier convient au
 |---|---|
 | `PUBLIC_URL` | Adresse HTTPS exacte de l'app. Les demandes venant d'une autre adresse sont refusées |
 | `MENUS_KEY` | Clé d'envoi des menus, 32 caractères au minimum |
+| `ICS_URL` | Lien iCal de l'emploi du temps, en `https` ou `webcal`. Il donne accès au calendrier : le garder secret. Lu au démarrage puis toutes les 15 minutes |
 | `PORT` | Port dans le conteneur, 8080 par défaut |
 | `DATA_DIR` | Dossier des données dans le conteneur, `/data` par défaut |
 

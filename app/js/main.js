@@ -100,6 +100,15 @@ const actions = {
     render();
   },
   sync: () => sync(),
+  // Demande au serveur de relire l'emploi du temps, puis reçoit le résultat.
+  async refreshCourses() {
+    toast("Lecture des cours…");
+    let done;
+    try { done = (await fetch("/api/courses", { method: "POST", signal: AbortSignal.timeout(30e3) })).ok; }
+    catch { return toast("Il faut du réseau pour actualiser les cours."); }
+    const status = await sync();
+    toast(!done || status.state !== "ok" ? "Cours non actualisés. Réessaie plus tard." : state.courseStatus?.error ? "" : "Cours actualisés.");
+  },
   // Rien n'est effacé tant que le serveur n'a pas fermé la session.
   async signOut(everywhere) {
     const problem = await endSession(everywhere);
