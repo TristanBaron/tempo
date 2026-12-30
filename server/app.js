@@ -2,21 +2,29 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createAuth } from "./auth.js";
 import { clientIp, HttpError, readBody, readJson, reply } from "./http.js";
+import { sendFile } from "./static.js";
 
 const MAX_BODY = 1024 * 1024, MAX_LOGIN = 10 * 1024;
-const MIN_KEY = 32;
+const MIN_KEY = 32, MAX_OPS = 200;
+
+const HEADERS = {
+  // Styles en ligne : quelques tailles et couleurs sont calculées par l'app.
+  "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer",
+};
 
 const digest = text => createHash("sha256").update(text).digest();
 
-export function createApp({ db, publicUrl, menusKey, secureCookie, now, log = console.error } = {}) {
+export function createApp({ db, site, publicUrl, menusKey, secureCookie, now, log = console.error } = {}) {
   const auth = db && createAuth({ db, now, secureCookie });
-  const site = publicUrl && new URL(publicUrl).origin;
+  const origin = publicUrl && new URL(publicUrl).origin;
 
   // Chaque route annonce son accès : public, page (notre site), session (notre site et connecté) ou key.
   const access = {
     public() {},
     page(req) {
-      if (!site || req.headers.origin !== site) throw new HttpError(403, "Demande refusée.");
+      if (!origin || req.headers.origin !== origin) throw new HttpError(403, "Demande refusée.");
     },
     session(req, res) {
       access.page(req);
@@ -40,12 +48,23 @@ export function createApp({ db, publicUrl, menusKey, secureCookie, now, log = co
       }] },
       "/api/logout": { POST: ["page", (req, res) => { res.setHeader("Set-Cookie", auth.logout(req)); }] },
       "/api/logout-all": { POST: ["session", (req, res) => { res.setHeader("Set-Cookie", auth.logoutAll()); }] },
+      "/api/sync": { POST: ["session", async req => {
+        const body = await readJson(req, MAX_BODY);
+        if (!Array.isArray(body?.ops) || body.ops.length > MAX_OPS) throw new HttpError(400, "Contenu invalide.");
+        return db.sync(body);
+      }] },
     }),
   };
 
-  return async (req, res) => {
+  async function app(req, res) {
     const path = req.url.split("?")[0];
+    for (const [name, value] of Object.entries(HEADERS)) res.setHeader(name, value);
     try {
+      const file = site?.files.get(path);
+      if (file) {
+        if (req.method !== "GET" && req.method !== "HEAD") throw new HttpError(405, "Méthode refusée.");
+        return sendFile(req, res, file);
+      }
       const route = Object.hasOwn(routes, path) ? routes[path] : null;
       if (!route) throw new HttpError(404, "Adresse inconnue.");
       if (!Object.hasOwn(route, req.method)) throw new HttpError(405, "Méthode refusée.");
@@ -60,5 +79,7 @@ export function createApp({ db, publicUrl, menusKey, secureCookie, now, log = co
       if (!known) log(`${req.method} ${path} : ${e.name}`);
       reply(res, known ? e.status : 500, { error: known ? e.message : "Erreur interne." });
     }
-  };
+  }
+  app.access = Object.entries(routes).flatMap(([path, methods]) => Object.entries(methods).map(([method, [kind]]) => `${method} ${path} ${kind}`));
+  return app;
 }
