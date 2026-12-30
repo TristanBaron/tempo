@@ -21,16 +21,16 @@ L'interface est en français et pensée d'abord pour le téléphone.
 
 ## État du projet
 
-Tempo est un projet personnel en cours de développement. L'interface existe et fonctionne avec le stockage de sa première version. Le serveur qui permettra de l'héberger soi-même est en construction :
+Tempo est un projet personnel en cours de développement. L'app se connecte à son serveur, garde une copie des données sur l'appareil et envoie les modifications au retour du réseau. Il reste à la rendre installable et à remplir les cours et les menus :
 
 - [x] Image Docker testée et publiée automatiquement
-- [ ] Connexion, stockage et synchronisation
-- [ ] Installation sur téléphone et utilisation hors ligne
+- [x] Connexion, stockage et synchronisation
+- [ ] Installation sur téléphone et ouverture sans réseau
 - [ ] Lecture de l'emploi du temps depuis un lien iCal
 - [ ] Réception de menus préparés par une tâche planifiée
 - [ ] Sauvegardes et restauration
 
-**Le conteneur ne sert pas encore l'app** : il répond seulement au contrôle de santé.
+**Les cours et les menus restent vides pour l'instant**, et il n'y a pas encore de sauvegarde automatique.
 
 ## Technique
 

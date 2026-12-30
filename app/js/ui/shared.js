@@ -1,4 +1,5 @@
 // Éléments communs à l'accueil et à la semaine.
+import { courseWeek } from "../courses.js";
 import { capital, formatDay, isWeekend } from "../dates.js";
 import { SLOTS } from "../meals.js";
 import { addMinutes, progress } from "../next.js";
@@ -8,10 +9,11 @@ import { courseArt, courseColor, mealArt, sportArt, sportColor, trayArt } from "
 import { cover, h, openDialog } from "./dom.js";
 import { openRecipe } from "./meals.js";
 import { openSession } from "./sport.js";
+import { whenRead } from "./status.js";
 
 export const SLOT_NAMES = { matin: "Matin", midi: "Midi", collation: "Collation", soir: "Dîner" };
 const mealTime = (slot, date) => ({ matin: isWeekend(date) ? "09:30" : "07:30", midi: "12:30", collation: "16:30", soir: "19:30" })[slot];
-export const coursesFor = (state, monday) => state.courses[monday] ?? { courses: [], readAt: null, error: null, loading: true };
+export const coursesFor = (state, monday) => courseWeek(state.courseDocs, state.courseStatus, monday);
 export const sourceOf = (state, m) => state.meals.find(x => `${x.date}_${x.slot}` === m.batchOf) ?? m;
 
 function openCourse(c) {
@@ -51,8 +53,7 @@ export const toCard = (item, now) => {
 };
 
 export function coursesNotice(state, monday) {
-  const { error, readAt, loading } = coursesFor(state, monday);
-  const at = readAt && new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).format(readAt);
-  if (error) return h("p", { className: "alert" }, error + (at ? ` Dernière lecture à ${at}.` : ""));
-  return h("p", { className: "note" }, loading ? "Lecture des cours…" : `Cours lus à ${at}`);
+  const { error, readAt } = coursesFor(state, monday), at = readAt && whenRead(readAt, state.today);
+  if (error) return h("p", { className: "alert" }, error + (at ? ` Dernière lecture ${at}.` : ""));
+  return h("p", { className: "note" }, `Cours lus ${at}`);
 }

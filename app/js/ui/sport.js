@@ -1,3 +1,4 @@
+import { courseWeek } from "../courses.js";
 import { addDays, capital, daysBetween, formatDay, weekDays } from "../dates.js";
 import { conflicts, sessionsOn } from "../sport.js";
 import { sportArt } from "./art.js";
@@ -51,7 +52,7 @@ const plan = (state, actions, w) => openForm(`Planifier « ${w.name} »`, [
 ], v => actions.save(s => s.create("sessions", { ...copy({ workoutId: w.id, name: w.name, minutes: w.minutes, weekly: v.weekly }), date: v.date, time: v.time })));
 
 export function render(root, state, actions) {
-  const courses = state.courses[state.monday]?.courses ?? [];
+  const courses = courseWeek(state.courseDocs, state.courseStatus, state.monday).courses;
   const planned = weekDays(state.monday).flatMap(date => sessionsOn(state.sessions, date).map(s => [date, s]));
   root.replaceChildren(
     planned.length ? row("seances", "Séances prévues", planned.map(([date, s]) => {

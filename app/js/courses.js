@@ -12,6 +12,16 @@ function moment(value = {}) {
   return parisParts(new Date(value.dateTime));
 }
 
+// Cours d'une semaine, d'après les documents écrits par le serveur.
+export function courseWeek(docs, status, monday) {
+  const courses = docs.find(d => d.id === monday)?.courses ?? [];
+  return {
+    courses: courses.toSorted((a, b) => (a.date + a.start).localeCompare(b.date + b.start)),
+    readAt: status?.readAt ? new Date(status.readAt) : null,
+    error: status?.error ?? (status?.readAt ? null : "Les cours ne sont pas encore arrivés sur le serveur."),
+  };
+}
+
 export function parseCourse(event) {
   const title = event.summary?.trim() || "Cours";
   const match = title.match(/^(CM|TD|TP)\s*-\s*(.+)$/);

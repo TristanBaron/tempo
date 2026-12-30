@@ -1,7 +1,8 @@
 import { formatDay, mondayOf } from "../dates.js";
 import { suggestKcal } from "../weight.js";
-import { button, empty, h, openForm, toast } from "./dom.js";
+import { button, closeDialog, empty, h, openDialog, openForm, toast } from "./dom.js";
 import { coursesNotice } from "./shared.js";
+import { waitingText } from "./status.js";
 
 const n = v => v.toLocaleString("fr-FR");
 const number = (name, label, value, min, max) => ({ name, label, value, type: "number", min, max, required: true });
@@ -27,6 +28,19 @@ const weigh = (state, actions) => openForm("Noter mon poids", [
   return actions.save(st => st.put("weights/" + v.date, { kg }));
 });
 
+const confirm = (title, text, action, onYes) => openDialog(h("h2", {}, title), h("p", {}, text),
+  h("div", { className: "actions" }, button(action, onYes, { className: "primary" }), button("Annuler", closeDialog)));
+const lost = n => (n ? ` ${waitingText(n)} : ${n > 1 ? "elles seront perdues" : "elle sera perdue"}.` : "");
+const signOut = async actions => {
+  const { pending } = await actions.sync();
+  if (!pending) return actions.signOut(false);
+  confirm("Te déconnecter ?", `Tout n'est pas encore envoyé.${lost(pending)}`, "Se déconnecter", () => actions.signOut(false));
+};
+const signOutAll = async actions => {
+  const { pending } = await actions.sync();
+  confirm("Déconnecter tous les appareils ?", `Le mot de passe sera redemandé partout, ici compris.${lost(pending)}`, "Tout déconnecter", () => actions.signOut(true));
+};
+
 export function render(root, state, actions) {
   const s = state.settings, weights = state.weights.map(w => ({ date: w.id, kg: w.kg })).sort((a, b) => b.date.localeCompare(a.date));
   const advice = s && suggestKcal(weights, s, state.today);
@@ -42,5 +56,8 @@ export function render(root, state, actions) {
         advice?.change ? button(`Passer à ${n(s.kcalTarget + advice.change)}, soit ${advice.change > 0 ? "+" : "−"}200 kcal par jour`,
           () => actions.save(st => st.patch("settings/meals", { kcalTarget: s.kcalTarget + advice.change, kcalChangedAt: state.today })), { className: "primary" }) : null,
         weights.slice(0, 8).map(w => h("div", { className: "ing" }, h("span", {}, formatDay(w.date)), h("strong", {}, `${n(w.kg)} kg`))))),
-      h("section", { style: "margin-top:26px" }, h("div", { className: "head" }, h("h2", {}, "Mes cours"), button("Actualiser", actions.refreshCourses)), coursesNotice(state, mondayOf(state.today))))));
+      h("section", { style: "margin-top:26px" }, h("div", { className: "head" }, h("h2", {}, "Mes cours"), button("Actualiser", actions.sync)), coursesNotice(state, mondayOf(state.today))),
+      h("section", { style: "margin-top:26px" }, h("div", { className: "head" }, h("h2", {}, "Cet appareil")),
+        h("p", { className: "note" }, state.offline ? "Tes données sont gardées ici pour marcher sans réseau. Te déconnecter les efface de cet appareil." : "Hors ligne indisponible sur ce navigateur."),
+        h("div", { className: "actions" }, button("Se déconnecter", () => signOut(actions)), button("Déconnecter tous les appareils", () => signOutAll(actions)))))));
 }

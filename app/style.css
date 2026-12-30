@@ -25,12 +25,14 @@ nav a[aria-current]{background:var(--white);color:#111;font-weight:700}nav a[ari
 
 header{position:relative;z-index:2;display:grid;grid-template-columns:1fr auto;gap:14px;align-items:center;padding:calc(18px + env(safe-area-inset-top)) var(--edge) 6px}
 h1{font-size:clamp(28px,7.500vw,38px);line-height:1.1;font-weight:700;letter-spacing:-.02em}
+#status{margin-top:4px;color:#cfcfcf;font-size:14px}#status button{background:none;padding:0;color:var(--ink);font-size:inherit;text-decoration:underline;text-underline-offset:3px}
+.signed-out nav,.signed-out #gear,.signed-out #weeknav{display:none}.login{max-width:460px;margin-top:6vh}
 #weeknav{grid-column:1/-1;display:flex;gap:8px;align-items:center}
 #gear[aria-current]{background:var(--white);color:#111}
 main,#quick{padding:18px var(--edge)}
 #quick{display:grid;grid-template-columns:1fr auto;gap:10px;padding-bottom:0;max-width:1100px}#quick-title{grid-column:1/-1}
 
-.hero{position:relative;overflow-x:clip;margin:calc(-1*(100px + env(safe-area-inset-top))) calc(-1*var(--edge)) 30px;min-height:min(500px,68vh);display:flex;align-items:flex-end;padding:180px var(--edge) 6px;isolation:isolate}
+.hero{position:relative;overflow-x:clip;margin:calc(-1*(150px + env(safe-area-inset-top))) calc(-1*var(--edge)) 30px;min-height:min(526px,72vh);display:flex;align-items:flex-end;padding:180px var(--edge) 6px;isolation:isolate}
 .hero .art{position:absolute;z-index:-2;inset:0 auto auto -20%;width:140%;height:auto;aspect-ratio:16/9;max-height:100%;mask-image:linear-gradient(#000 55%,#0000);-webkit-mask-image:linear-gradient(#000 55%,#0000)}
 .hero::before{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(0deg,var(--bg) 2%,#101010e0 26%,#10101000 72%),linear-gradient(180deg,#101010bf,#10101000 34%)}
 .hero>div{max-width:640px}
@@ -156,7 +158,7 @@ dialog ol{padding-inline-start:24px;line-height:1.55}dialog li+li{margin-top:10p
   header{min-height:92px;padding-block:22px 10px;}#weeknav{grid-column:auto}
   h1{font-size:30px;font-weight:500}
   body.weekly header{grid-template-columns:auto 1fr auto;padding-top:104px}body.weekly #gear{position:absolute;inset:24px var(--edge) auto auto}
-  .hero{margin-top:-110px;min-height:min(640px,72vh)}
+  .hero{margin-top:-140px;min-height:min(640px,72vh)}
   .hero::before{background:linear-gradient(0deg,var(--bg) 1%,#10101000 48%),linear-gradient(180deg,#10101080,#10101000 24%)}
   .hero .art{inset:0 0 0 auto;width:74%;height:100%;aspect-ratio:auto;mask-image:linear-gradient(90deg,#0000,#000 55%);-webkit-mask-image:linear-gradient(90deg,#0000,#000 55%)}
   #toast{bottom:28px}

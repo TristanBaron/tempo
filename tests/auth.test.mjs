@@ -13,7 +13,7 @@ import { createAuth, setPassword } from "../server/auth.js";
 import { openDb } from "../server/db.js";
 
 const PASSWORD = "un mot de passe d'essai", SITE = "https://tempo.exemple", MINUTE = 6e4, DAY = 864e5;
-const TOO_MANY = "Trop d'essais. Réessaie plus tard.";
+const TOO_MANY = "Trop d'essais. Réessaie dans 15 minutes.";
 
 async function start(t, { password = PASSWORD, ...options } = {}) {
   const db = openDb(":memory:"), clock = { at: Date.parse("2027-01-04T10:00:00Z") };
@@ -84,7 +84,9 @@ test("l'adresse retenue est celle ajoutée par le proxy", async t => {
 test("30 échecs en une heure bloquent toute connexion, pas les sessions ouvertes", async t => {
   const { login, enter, post, clock } = await start(t), cookie = await enter("5.5.5.5");
   for (let i = 0; i < 30; i++) assert.equal((await login("faux faux faux", `1.1.1.${i}`)).status, 401);
-  assert.equal((await login(PASSWORD, "5.5.5.5")).status, 429);
+  const blocked = await login(PASSWORD, "5.5.5.5");
+  assert.equal(blocked.status, 429);
+  assert.equal(await error(blocked), "Trop d'essais. Réessaie dans une heure.");
   assert.equal((await post("/api/logout-all", { cookie })).status, 204);
   clock.at += 60 * MINUTE + 1;
   assert.equal((await login()).status, 204);

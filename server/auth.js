@@ -38,8 +38,8 @@ export function createAuth({ db, now = () => new Date(), secureCookie = true }) 
       if (!stored) throw new HttpError(503, "Aucun mot de passe n'est défini.");
       const at = now().getTime();
       failures = failures.filter(f => f.at > at - OVERALL.time);
-      if (failures.length >= OVERALL.count || failures.filter(f => f.ip === ip && f.at > at - PER_ADDRESS.time).length >= PER_ADDRESS.count)
-        throw new HttpError(429, "Trop d'essais. Réessaie plus tard.");
+      if (failures.length >= OVERALL.count) throw new HttpError(429, "Trop d'essais. Réessaie dans une heure.");
+      if (failures.filter(f => f.ip === ip && f.at > at - PER_ADDRESS.time).length >= PER_ADDRESS.count) throw new HttpError(429, "Trop d'essais. Réessaie dans 15 minutes.");
       // Compté comme échec dès maintenant : des essais simultanés ne passent pas sous la limite.
       failures.push({ ip, at });
       const [salt, expected] = stored.split(":").map(x => Buffer.from(x, "hex"));

@@ -1,12 +1,14 @@
-import { generateWeek, replaceMeal, watchCourses } from "./claude.js";
 import { addDays, capital, daysBetween, formatDay, mondayOf, todayParis } from "./dates.js";
 import { mealId, readMeals, swapMeals } from "./meals.js";
-import { openStore } from "./artifact-store.js";
-import { empty, toast } from "./ui/dom.js";
+import { memoryLocal, openLocal } from "./local.js";
+import { httpSend, openStore } from "./store.js";
+import { button, closeDialog, empty, toast } from "./ui/dom.js";
 import { icon } from "./ui/icons.js";
+import { endSession, loginScreen, openLogin } from "./ui/login.js";
 import * as meals from "./ui/meals.js";
 import * as settings from "./ui/settings.js";
 import * as sport from "./ui/sport.js";
+import { statusText } from "./ui/status.js";
 import * as tasks from "./ui/tasks.js";
 import * as today from "./ui/today.js";
 import * as week from "./ui/week.js";
@@ -26,13 +28,23 @@ function savedView() {
 
 const state = {
   view: savedView(), weekday: weekdayNow(),
-  today: todayParis(), monday: mondayOf(todayParis()), tab: "aujourdhui", busy: null,
-  tasks: [], workouts: [], sessions: [], docs: [], meals: [], invalidMeals: 0, favorites: [], settings: null, weights: [], groceries: [], courses: {},
+  today: todayParis(), monday: mondayOf(todayParis()), tab: "aujourdhui",
+  tasks: [], workouts: [], sessions: [], docs: [], meals: [], invalidMeals: 0, settings: null, weights: [], groceries: [], courseDocs: [], courseStatus: null,
+  offline: true, // faux si le navigateur refuse de garder les données
 };
-const waiting = new Set(["tasks", "workouts", "sessions", "meals", "settings"]);
-let store, mcp, sample, shownTab, problem = null;
+let store, shownTab, tried = false;
 
 for (const el of document.querySelectorAll("[data-icon]")) el.prepend(icon(el.dataset.icon));
+
+// Rien n'a encore été reçu : ni données ni session connue sur cet appareil.
+const unknown = () => !store?.status().lastSync;
+function renderStatus() {
+  const status = store?.status(), text = status ? statusText(status, tried) : "", line = $("status");
+  line.hidden = !status || unknown();
+  if (line.textContent === text) return;
+  const [ask, rest] = text.split(/(?=, )/);
+  line.replaceChildren(...(status?.state === "login" && tried ? [button(ask, () => openLogin(sync)), rest ?? ""] : [text]));
+}
 
 function render() {
   const { tab, monday } = state, root = $("screen");
@@ -41,12 +53,19 @@ function render() {
   document.body.classList.toggle("weekly", weekly.includes(tab));
   $("weeknav").hidden = !weekly.includes(tab);
   $("prev").disabled = monday <= addDays(mondayOf(state.today), -HISTORY);
-  $("quick").hidden = tab !== "taches" || !store;
+  $("quick").hidden = tab !== "taches" || unknown();
+  const login = unknown() && tried && store.status().state === "login";
+  document.body.classList.toggle("signed-out", login);
+  renderStatus();
   for (const a of document.querySelectorAll("nav a, #gear")) {
     if (a.hash === "#" + (tab === "courses" ? "repas" : tab)) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }
-  if (problem) return root.replaceChildren(empty(problem));
-  if (waiting.size) return root.replaceChildren(empty("Chargement…"));
+  if (login) {
+    $("title").textContent = "Tempo";
+    if (!$("login")) root.replaceChildren(loginScreen(sync)); // La saisie en cours est gardée.
+    return;
+  }
+  if (unknown()) return root.replaceChildren(empty(tried ? "Impossible de joindre le serveur. Vérifie ton réseau, l'app continue d'essayer." : "Chargement…"));
   const focused = root.contains(document.activeElement) ? document.activeElement.id : "";
   const places = tab === shownTab ? [...root.querySelectorAll("[data-row]")].map(e => [e.dataset.row, e.scrollLeft]) : [];
   shownTab = tab;
@@ -57,27 +76,15 @@ function render() {
 
 const actions = {
   async save(write) {
-    try { await write(store); return true; }
+    try { await write(store); sync(); return true; }
     catch (e) {
-      toast(e.code === "quota_exceeded" ? "Stockage plein : modification non enregistrée." : e.code ? "Modification non enregistrée. Vérifie ta connexion et réessaie." : e.message);
+      toast(e.name === "QuotaExceededError" ? "Stockage plein : modification non enregistrée." : e instanceof DOMException ? "Modification non enregistrée sur cet appareil. Réessaie." : e.message);
       render();
       return false;
     }
   },
-  // Enregistre plusieurs repas ; si l'un échoue, remet les autres comme avant.
-  async saveMeals(list) {
-    const before = new Map(state.docs.map(d => [d.id, d])), written = [];
-    return actions.save(async s => {
-      try { for (const m of list) { written.push(m); await writeMeal(s, m); } }
-      catch (e) {
-        for (const m of written) {
-          const old = before.get(mealId(m));
-          await (old ? writeMeal(s, old) : s.remove("meals/" + mealId(m))).catch(() => {});
-        }
-        throw e;
-      }
-    });
-  },
+  // Plusieurs repas dans un seul lot : tous enregistrés, ou aucun.
+  saveMeals: list => actions.save(s => s.batch(list.map(({ id, ...data }) => ({ type: "put", path: "meals/" + mealId(data), data })))),
   async swap(meal, to) {
     let changed;
     try {
@@ -86,59 +93,24 @@ const actions = {
     } catch (e) { toast(e.message); return false; }
     return actions.saveMeals(changed);
   },
-  // Renvoie true si le plat a été remplacé.
-  async replaceMeal(meal) {
-    if (state.busy) { toast("Une demande est déjà en cours, attends sa réponse."); return false; }
-    state.busy = "Claude cherche…";
-    try {
-      if (!sample) throw new Error("Claude indisponible");
-      const list = state.meals, changed = await replaceMeal(sample, meal, list, state.settings);
-      if (changed.some(m => !same(list.find(x => mealId(x) === mealId(m)), current(mealId(m))))) {
-        toast("Ce plat a été modifié sur un autre appareil entre-temps, j'ai gardé cette version.");
-        return false;
-      }
-      if (!(await actions.saveMeals(changed))) return false;
-      toast(`Nouveau plat : ${changed[0].title}`);
-      return true;
-    } catch (e) {
-      toast(e.code === "rate_limited" ? "Claude est très sollicité. J'ai gardé l'ancien plat, réessaie plus tard." : "Pas de proposition valable cette fois. J'ai gardé l'ancien plat, tu peux réessayer.");
-      return false;
-    } finally { state.busy = null; render(); }
-  },
-  async generate(monday) {
-    if (state.busy) return;
-    const step = (i, total) => { state.busy = `Claude compose tes menus, étape ${i} sur ${total}…`; render(); };
-    step(1, 3);
-    try {
-      if (!sample) throw new Error("Claude indisponible");
-      const history = [...new Map([...state.favorites, ...state.meals.filter(m => m.date < monday && m.date >= addDays(monday, -21))].map(m => [m.title, m])).values()];
-      const made = await generateWeek(sample, monday, state.settings, history, state.meals, step);
-      if (made.some(m => current(mealId(m)))) return toast("Des menus sont arrivés entre-temps, je les ai gardés.");
-      await actions.saveMeals(made);
-    } catch { toast("Impossible de générer les menus cette fois. Rien n'a été enregistré, réessaie."); }
-    finally { state.busy = null; render(); }
-  },
   // Change la vue du calendrier ou le jour choisi (0 = lundi).
   show({ view = state.view, weekday = state.weekday }) {
     Object.assign(state, { view, weekday });
     try { localStorage.setItem(VIEW_KEY, view); } catch { /* la vue vaut pour cette visite */ }
     render();
   },
-  refreshCourses: () => watchers.forEach(w => w.refresh()),
+  sync: () => sync(),
+  // Rien n'est effacé tant que le serveur n'a pas fermé la session.
+  async signOut(everywhere) {
+    const problem = await endSession(everywhere);
+    if (problem) return toast(problem);
+    closeDialog();
+    await store.clear();
+    render();
+  },
 };
 const current = id => state.meals.find(m => mealId(m) === id);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const writeMeal = (s, { id, ...m }) => s.put("meals/" + mealId(m), m);
-
-const watchers = new Map();
-function followCourses() {
-  if (mcp === undefined) return;
-  const wanted = new Set([mondayOf(state.today), state.monday]);
-  for (const [monday, stop] of watchers) if (!wanted.has(monday)) { stop(); watchers.delete(monday); }
-  for (const monday of wanted) if (!watchers.has(monday))
-    watchers.set(monday, watchCourses(mcp, monday, result => { state.courses[monday] = result; render(); }));
-}
-
 let stopMeals;
 function followMeals() {
   stopMeals?.();
@@ -147,14 +119,25 @@ function followMeals() {
     Object.assign(state, { docs: list, meals, invalidMeals: invalid });
   }, { where: [["date", ">=", addDays(mondayOf(state.today), -HISTORY)]] });
 }
-const follow = (name, set, options) => store.watch(name, (list, cached) => {
-  set(list);
-  if (!options?.extra && (!cached || list.length)) waiting.delete(name);
-  if (!waiting.size) { clearTimeout(slow); problem = null; }
-  render();
-}, { ...options, onError: () => { problem = "Tes données ne sont plus accessibles. Ferme et rouvre l'app."; render(); } });
+// Une synchronisation touche souvent plusieurs collections : un seul affichage suffit.
+let planned = false;
+function later() {
+  if (planned) return;
+  planned = true;
+  queueMicrotask(() => { planned = false; render(); });
+}
+const follow = (name, set, options) => store.watch(name, list => { set(list); later(); }, options);
 
-function go(monday) { state.monday = monday; followCourses(); render(); }
+async function sync() {
+  if (!store) return;
+  const status = await store.sync();
+  if (!tried) { tried = true; render(); }
+  return status;
+}
+addEventListener("online", sync);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) sync(); });
+
+function go(monday) { state.monday = monday; render(); }
 $("prev").onclick = () => go(addDays(state.monday, -7));
 $("next").onclick = () => go(addDays(state.monday, 7));
 $("now").onclick = () => { state.weekday = weekdayNow(); go(mondayOf(state.today)); };
@@ -177,6 +160,7 @@ function route() {
 addEventListener("hashchange", route);
 
 setInterval(() => {
+  if (!document.hidden) sync();
   const date = todayParis();
   if (date === state.today) {
     if (["aujourdhui", "semaine"].includes(state.tab) && !document.hidden) render(); // avancement du moment
@@ -189,26 +173,24 @@ setInterval(() => {
     state.monday = mondayOf(date);
   }
   if (store) followMeals();
-  followCourses();
   render();
 }, 30e3);
 
-const slow = setTimeout(() => { problem = "Tes données tardent à répondre. Vérifie ta connexion, l'app continue d'essayer."; render(); }, 10e3);
-
-// Une mise à jour de l'app recharge la page : la tâche en cours de saisie est conservée.
-const hot = window.claude?.hot;
-hot?.snapshot?.(() => ({ title: $("quick-title").value, due: $("quick-due").value }));
-hot?.ready?.(saved => { if (saved?.title) { $("quick-title").value = saved.title; $("quick-due").value = saved.due ?? ""; } });
-
 route();
-const use = name => (window.claude ? window.claude.use(name).catch(() => null) : Promise.resolve(null));
-use("mcp").then(m => { mcp = m; followCourses(); });
-use("sample").then(s => { sample = s; });
-use("db").then(db => {
-  if (!db) { clearTimeout(slow); problem = "Tes données ne sont pas accessibles ici. Ouvre l'app en étant connecté à ton compte Claude."; return render(); }
-  store = openStore(db);
-  for (const name of ["tasks", "workouts", "sessions", "weights", "groceries"]) follow(name, list => (state[name] = list));
-  follow("settings", list => (state.settings = list.find(d => d.id === "meals") ?? null));
-  follow("meals", list => (state.favorites = list), { extra: true, where: [["favorite", "==", true]] });
-  followMeals();
+const local = await openLocal().catch(e => {
+  console.warn("Stockage local refusé :", e.name);
+  state.offline = false;
+  toast("Hors ligne indisponible sur ce navigateur.");
+  return memoryLocal();
 });
+store = await openStore(local, {
+  send: httpSend(),
+  onStatus: later,
+  onRefused: () => toast("Modification refusée par le serveur, j'ai remis la version précédente."),
+});
+for (const name of ["tasks", "workouts", "sessions", "weights", "groceries"]) follow(name, list => (state[name] = list));
+follow("settings", list => (state.settings = list.find(d => d.id === "meals") ?? null));
+follow("courses", list => (state.courseDocs = list));
+follow("status", list => (state.courseStatus = list.find(d => d.id === "courses") ?? null));
+followMeals();
+sync();
