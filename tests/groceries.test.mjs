@@ -18,3 +18,8 @@ test("clé utilisable comme nom de champ", () => assert.match(groceryList([m(i("
 test("quantités lisibles", () => {
   assert.deepEqual([formatQty(1500, "g"), formatQty(250, "ml"), formatQty(1000, "ml"), formatQty(0.5, "pièce")], ["1,5 kg", "250 ml", "1 l", "0,5"]);
 });
+
+test("mots de liaison ignorés, mais « sans gluten » reste distinct", () => {
+  assert.equal(groceryList([m(i("Lait de coco", 1)), m(i("lait coco", 1)), m(i("Avocat", 1)), m(i("Avocats mûrs", 1))])[0].items.length, 2);
+  assert.equal(groceryList([m(i("Pain", 1)), m(i("Pain sans gluten", 1))])[0].items.length, 2);
+});

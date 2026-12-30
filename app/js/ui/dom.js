@@ -13,10 +13,14 @@ export function h(tag, props = {}, ...children) {
 
 const dialog = document.getElementById("dialog");
 export const closeDialog = () => dialog.close();
+let shown;
+// Chaque fenêtre reçoit un jeton : une réponse tardive ne ferme que la fenêtre qui l'a demandée.
+export const closeIf = token => { if (token === shown) dialog.close(); };
 export function openDialog(...content) {
   dialog.replaceChildren(...content.filter(Boolean));
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
+  return (shown = {});
 }
 dialog.addEventListener("click", e => { if (e.target === dialog) closeDialog(); });
 
@@ -43,13 +47,13 @@ export function openForm(title, fields, onSubmit) {
     return f.type === "checkbox" ? h("div", { className: "field inline" }, input, label) : h("div", { className: "field" }, label, input);
   });
   const save = h("button", { className: "primary" }, "Enregistrer");
-  openDialog(h("h2", {}, title), h("form", {
+  const token = openDialog(h("h2", {}, title), h("form", {
     onsubmit: async e => {
       e.preventDefault();
       if (save.disabled) return;
       save.disabled = true;
       const values = Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.type === "checkbox" ? i.checked : i.type === "number" ? i.valueAsNumber : i.value.trim()]));
-      if (await onSubmit(values)) closeDialog();
+      if (await onSubmit(values)) closeIf(token);
       save.disabled = false;
     },
   }, rows, h("div", { className: "actions" }, save, h("button", { type: "button", onclick: closeDialog }, "Annuler"))));

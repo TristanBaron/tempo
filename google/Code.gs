@@ -5,6 +5,7 @@
 const LIEN = "COLLE_TON_LIEN_ICI";
 
 const TAG = "ICS_UID";
+const HORIZON = 500 * 864e5; // On suit les cours sur 500 jours.
 const DUREE_MAX = 4 * 60 * 1000; // Google coupe un script après 6 minutes.
 
 function install() {
@@ -35,6 +36,7 @@ function sync() {
 
 function syncCalendar() {
   const begun = Date.now();
+  if (!LIEN.startsWith("http")) throw new Error("Colle d'abord ton lien iCal en haut du script.");
   const response = UrlFetchApp.fetch(LIEN, { muteHttpExceptions: true });
   if (response.getResponseCode() !== 200) throw new Error("Lecture du calendrier impossible : code " + response.getResponseCode());
   const events = parseIcs(response.getContentText());
@@ -48,15 +50,17 @@ function syncCalendar() {
 
   const calendar = CalendarApp.getCalendarById(props.getProperty("CALENDAR_ID"));
   if (!calendar) throw new Error("Agenda « Cours » introuvable : relance install().");
-  const incoming = events.filter(e => e.end > today.getTime());
+  const incoming = events.filter(e => e.end > today.getTime() && e.start < today.getTime() + HORIZON);
   const handles = {};
   const existing = [];
-  calendar.getEvents(today, new Date(today.getTime() + 500 * 864e5)).forEach(event => {
+  calendar.getEvents(today, new Date(today.getTime() + HORIZON)).forEach(event => {
     const uid = event.getTag(TAG);
     if (!uid) return;
     handles[uid] = event;
     existing.push({
-      uid, start: event.getStartTime().getTime(), end: event.getEndTime().getTime(), allDay: event.isAllDayEvent(),
+      uid, allDay: event.isAllDayEvent(),
+      start: event.isAllDayEvent() ? fromScriptDay(event.getAllDayStartDate()) : event.getStartTime().getTime(),
+      end: event.isAllDayEvent() ? fromScriptDay(event.getAllDayEndDate()) : event.getEndTime().getTime(),
       title: event.getTitle(), location: event.getLocation(), description: event.getDescription(),
     });
   });
@@ -79,16 +83,21 @@ function syncCalendar() {
 function createEvent(calendar, e) {
   const options = { location: e.location, description: e.description };
   const event = e.allDay
-    ? calendar.createAllDayEvent(e.title, new Date(e.start), new Date(e.end), options)
+    ? calendar.createAllDayEvent(e.title, toScriptDay(e.start), toScriptDay(e.end), options)
     : calendar.createEvent(e.title, new Date(e.start), new Date(e.end), options);
-  event.setTag(TAG, e.uid);
+  try {
+    event.setTag(TAG, e.uid);
+  } catch (error) {
+    event.deleteEvent(); // Sans étiquette, il serait recréé en double au passage suivant.
+    throw error;
+  }
 }
 
 function applyUpdate(event, e) {
   if (event.getTitle() !== e.title) event.setTitle(e.title);
   if (event.getLocation() !== e.location) event.setLocation(e.location);
   if (event.getDescription() !== e.description) event.setDescription(e.description);
-  if (e.allDay) event.setAllDayDates(new Date(e.start), new Date(e.end));
+  if (e.allDay) event.setAllDayDates(toScriptDay(e.start), toScriptDay(e.end));
   else event.setTime(new Date(e.start), new Date(e.end));
 }
 
@@ -158,6 +167,14 @@ function parisOffset(utc) {
 function parisToUtc(y, mo, d, h, mi) {
   const local = Date.UTC(y, mo - 1, d, h, mi);
   return local - parisOffset(local - 36e5);
+}
+// Google lit les journées entières dans le fuseau du script, qui n'est pas forcément Paris.
+function toScriptDay(utc) {
+  const [y, mo, d] = parisDay(utc);
+  return new Date(y, mo - 1, d);
+}
+function fromScriptDay(date) {
+  return parisToUtc(date.getFullYear(), date.getMonth() + 1, date.getDate(), 0, 0);
 }
 function parisDay(utc) {
   const d = new Date(utc + parisOffset(utc));

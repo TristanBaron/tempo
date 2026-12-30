@@ -7,8 +7,8 @@
   const merge = (a, b) => { for (const k in b) a[k] = b[k] && typeof b[k] === "object" && !Array.isArray(b[k]) ? merge({ ...(a[k] || {}) }, b[k]) : b[k]; return a; };
   const doc = path => ({ id: path.split("/").pop(), path,
     get: async () => snap(path, load()[path]),
-    set: async v => { if (T.failWrites) throw { code: "unavailable" }; const d = load(); d[path] = structuredClone(v); save(d); },
-    update: async v => { const d = load(); if (!d[path]) throw { code: "invalid_argument" }; d[path] = merge(d[path], structuredClone(v)); save(d); },
+    set: async v => { if (T.failWrites || (T.failAfter !== undefined && T.failAfter-- === 0)) throw { code: "unavailable" }; const d = load(); d[path] = structuredClone(v); save(d); },
+    update: async v => { if (T.failWrites) throw { code: "unavailable" }; const d = load(); if (!d[path]) throw { code: "invalid_argument" }; d[path] = merge(d[path], structuredClone(v)); save(d); },
     delete: async () => { const d = load(); delete d[path]; save(d); } });
   const query = (name, filters = []) => ({
     where: (f, op, v) => query(name, [...filters, [f, op, v]]), limit: () => query(name, filters), orderBy: () => query(name, filters),
@@ -26,6 +26,6 @@
       if (tool === "list_calendars") return { payload: { calendars: [{ id: "perso", summary: "moi" }, { id: "c1", summary: "Cours" }] } };
       const pages = JSON.parse(localStorage.getItem("__pages") || "[[]]"), i = +(input.pageToken || 0);
       return { payload: { events: pages[i], ...(pages[i + 1] && { nextPageToken: String(i + 1) }) } }; } },
-    sample: Object.assign(async () => {}, { json: async prompt => { T.samples.push(prompt); await new Promise(r => setTimeout(r, 80)); const a = T.answers.shift(); if (a?.code) throw a; return a; } }) };
+    sample: Object.assign(async () => {}, { json: async prompt => { T.samples.push(prompt); await new Promise(r => setTimeout(r, T.delay ?? 80)); const a = T.answers.shift(); if (a?.code) throw a; return a; } }) };
   window.claude = { use: async n => (localStorage.getItem("__no") === n ? null : caps[n] ?? null) };
 })();

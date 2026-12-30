@@ -154,6 +154,58 @@ test("poids enregistré avec une virgule", { hash: "#reglages", db: { "settings/
   await btn("Noter mon poids", main).click(); await dialog.getByLabel("Poids").fill("70,4"); await btn("Enregistrer", dialog).click();
   await until(async () => (await data())["weights/2027-01-05"]?.kg === 70.4, "poids");
 });
+const db0 = { ...weekDocs(), "settings/meals": settings };
+const chunks = w => [w.filter(m => m.date < "2027-01-07"), w.filter(m => m.date >= "2027-01-07" && m.date < "2027-01-09"), w.filter(m => m.date >= "2027-01-09")];
+const push = (page, ...a) => page.evaluate(a => __test.answers.push(...a), a);
+const status = page => page.locator("[role=status]");
+const count = async data => Object.keys(await data()).filter(k => k.startsWith("meals/")).length;
+test("menus générés hors tolérances : refusés après une correction ratée", { hash: "#repas", db: { "settings/meals": settings } }, async ({ page, main, btn, data }) => {
+  const bad = week().map(m => ({ ...m, tolerance: "gluten" })); await push(page, ...chunks(bad), []);
+  await btn("Générer la semaine", main).click(); await see(status(page), /générer/i); assert.equal(await count(data), 0);
+  assert.equal(await page.evaluate(() => __test.samples.length), 4);
+});
+test("menus générés puis corrigés", { hash: "#repas", db: { "settings/meals": settings } }, async ({ page, main, btn, data }) => {
+  const bad = week().map(m => (m.date === "2027-01-05" && m.slot === "matin" ? { ...m, tolerance: "gluten" } : m)); await push(page, ...chunks(bad), [meal("2027-01-05", "matin", { title: "Shake corrigé" })]);
+  await btn("Générer la semaine", main).click(); await until(async () => (await data())["meals/2027-01-05_matin"]?.title === "Shake corrigé", "correction");
+});
+test("shake avec gluten refusé même s'il corrige les calories", { hash: "#repas", db: { ...db0, "meals/2027-01-05_matin": meal("2027-01-05", "matin", { kcal: 400 }) } }, async ({ page, main, dialog, btn, data }) => {
+  await btn(/matin2027-01-05/, main).click(); await push(page, meal("2027-01-05", "matin", { kcal: 900, ingredients: [{ name: "Lait de vache", qty: 300, unit: "ml", aisle: "Autres" }] }));
+  await btn("Changer ce plat", dialog).click(); await see(status(page), /ancien plat/); assert.equal((await data())["meals/2027-01-05_matin"].kcal, 400);
+});
+test("semaine incomplète : complétée sans toucher au reste", { hash: "#repas", db: { ...weekDocs(week().filter(m => m.date !== "2027-01-05")), "settings/meals": settings } }, async ({ page, main, btn, data }) => {
+  await push(page, week().filter(m => m.date === "2027-01-05")); await btn("Compléter la semaine", main).click(); await until(async () => (await count(data)) === 23, "23 repas");
+});
+test("coupure pendant l'enregistrement des menus : rien à moitié", { hash: "#repas", db: { "settings/meals": settings } }, async ({ page, main, btn, data }) => {
+  await push(page, ...chunks(week())); await page.evaluate(() => (__test.failAfter = 6)); await btn("Générer la semaine", main).click(); await see(status(page), /non enregistrée/); await until(async () => (await count(data)) === 0, "retour arrière");
+});
+test("coupure pendant un échange : aucun plat perdu", { hash: "#repas", db: db0 }, async ({ page, main, dialog, btn, data }) => {
+  await btn(/soir2027-01-05/, main).click(); await page.evaluate(() => (__test.failAfter = 1)); await dialog.getByLabel("Déplacer vers").selectOption("2027-01-07"); await see(status(page), /non enregistrée/);
+  await until(async () => { const d = await data(); return d["meals/2027-01-05_soir"].title === "soir2027-01-05" && d["meals/2027-01-07_soir"].title === "soir2027-01-07"; }, "plats d'origine");
+});
+test("plat changé sur le PC pendant que la recette est ouverte", { hash: "#repas", db: db0 }, async ({ page, main, dialog, btn, data }) => {
+  await btn(/soir2027-01-05/, main).click(); await page.evaluate(m => __test.set("meals/2027-01-07_soir", m), meal("2027-01-07", "soir", { title: "Plat du PC" }));
+  await dialog.getByLabel("Déplacer vers").selectOption("2027-01-07"); await until(async () => (await data())["meals/2027-01-05_soir"].title === "Plat du PC", "plat du PC conservé");
+});
+test("plat changé sur le PC pendant la réponse de Claude", { hash: "#repas", db: db0 }, async ({ page, main, dialog, btn, data }) => {
+  await btn(/soir2027-01-05/, main).click(); await page.evaluate(() => (__test.delay = 400)); await push(page, lentils); await btn("Changer ce plat", dialog).click();
+  await page.evaluate(m => __test.set("meals/2027-01-05_soir", m), meal("2027-01-05", "soir", { title: "Plat du PC" })); await see(status(page), /autre appareil/); assert.equal((await data())["meals/2027-01-05_soir"].title, "Plat du PC");
+});
+test("la réponse de Claude ne ferme pas une autre fenêtre", { hash: "#repas", db: db0 }, async ({ page, main, dialog, btn }) => {
+  await btn(/soir2027-01-05/, main).click(); await page.evaluate(() => (__test.delay = 500)); await push(page, lentils); await btn("Changer ce plat", dialog).click(); await btn("Fermer", dialog).click();
+  await btn(/soir2027-01-07/, main).click(); await btn("Changer ce plat", dialog).click(); await see(status(page), /déjà/); await see(status(page), /Dahl/); await see(dialog, "soir2027-01-07");
+});
+test("repas illisible : la journée s'affiche quand même", { db: { ...db0, "meals/2027-01-05_soir": { date: "2027-01-05", slot: "soir", title: "Cassé" }, "tasks/a": { title: "Dossier", due: "2027-01-05", done: false, createdAt: 1 } } }, async ({ page, main }) => {
+  await see(main, "Dossier"); await see(main, "matin2027-01-05"); await page.evaluate(() => (location.hash = "repas")); await see(main, /illisible/);
+});
+test("séance cochée sur un autre appareil pendant que la fenêtre est ouverte", { hash: "#sport", db: { ...w1, ...s1({ weekly: true }) } }, async ({ page, main, dialog, btn, data }) => {
+  await btn("Haut du corps, mardi 5 janvier", main).click(); await page.evaluate(() => { const s = __test.all()["sessions/s"]; __test.set("sessions/s", { ...s, doneDates: ["2027-01-12"] }); });
+  await btn("Marquer faite", dialog).click(); await until(async () => (await data())["sessions/s"].doneDates.length === 2, "deux séances faites");
+});
+test("série déplacée : fin et annulations conservées", { hash: "#sport", db: { ...w1, ...s1({ weekly: true, until: "2027-02-02", skippedDates: ["2027-01-19"] }) } }, async ({ main, dialog, btn, data }) => {
+  await btn("Semaine suivante").click(); await btn("Haut du corps, mardi 12 janvier", main).click(); await btn("Déplacer", dialog).click(); await dialog.getByLabel("Jour").fill("2027-01-13"); await dialog.getByLabel(/toutes les suivantes/).check(); await btn("Enregistrer", dialog).click();
+  await btn("Haut du corps, mercredi 13 janvier", main).waitFor(); const made = Object.entries(await data()).find(([k]) => k.startsWith("sessions/id"))[1];
+  assert.deepEqual([made.until, made.skippedDates], ["2027-02-03", ["2027-01-20"]]);
+});
 const full = { ...weekDocs(week().map(m => ({ ...m, title: "Curry de pois chiches, patates douces et riz basmati au lait de coco" }))), "settings/meals": settings, ...w1, ...s1(),
   "tasks/a": { title: "Rendre le compte rendu de programmation C sur Moodle", due: "2027-01-05", done: false, createdAt: 1 }, "tasks/b": { title: "Laver le linge", due: null, done: false, createdAt: 2 } };
 await mkdir("tests/captures", { recursive: true });

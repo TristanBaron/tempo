@@ -1,6 +1,6 @@
 import { generateWeek, replaceMeal, watchCourses } from "./claude.js";
 import { addDays, capital, formatDay, mondayOf, todayParis } from "./dates.js";
-import { mealId, swapMeals } from "./meals.js";
+import { mealId, readMeals, swapMeals } from "./meals.js";
 import { openStore } from "./store.js";
 import { empty, toast } from "./ui/dom.js";
 import * as meals from "./ui/meals.js";
@@ -17,7 +17,7 @@ const HISTORY = 28; // jours de menus gardés sous la main
 
 const state = {
   today: todayParis(), monday: mondayOf(todayParis()), tab: "aujourdhui", busy: null,
-  tasks: [], workouts: [], sessions: [], meals: [], favorites: [], settings: null, weights: [], groceries: [], courses: {},
+  tasks: [], workouts: [], sessions: [], docs: [], meals: [], invalidMeals: 0, favorites: [], settings: null, weights: [], groceries: [], courses: {},
 };
 const waiting = new Set(["tasks", "workouts", "sessions", "meals", "settings"]);
 let store, mcp, sample, problem = null;
@@ -48,17 +48,45 @@ const actions = {
       return false;
     }
   },
-  swap: (list, a, b) => actions.save(async s => { for (const m of swapMeals(list, a, b)) await writeMeal(s, m); }),
-  async replaceMeal(meal, list) {
-    if (state.busy) return;
+  // Enregistre plusieurs repas ; si l'un échoue, remet les autres comme avant.
+  async saveMeals(list) {
+    const before = new Map(state.docs.map(d => [d.id, d])), written = [];
+    return actions.save(async s => {
+      try { for (const m of list) { written.push(m); await writeMeal(s, m); } }
+      catch (e) {
+        for (const m of written) {
+          const old = before.get(mealId(m));
+          await (old ? writeMeal(s, old) : s.remove("meals/" + mealId(m))).catch(() => {});
+        }
+        throw e;
+      }
+    });
+  },
+  async swap(meal, to) {
+    let changed;
+    try {
+      if (!same(meal, current(mealId(meal)))) throw new Error("Ce plat a changé sur un autre appareil. Rouvre-le pour le déplacer.");
+      changed = swapMeals(state.meals, mealId(meal), to);
+    } catch (e) { toast(e.message); return false; }
+    return actions.saveMeals(changed);
+  },
+  // Renvoie true si le plat a été remplacé.
+  async replaceMeal(meal) {
+    if (state.busy) { toast("Une demande est déjà en cours, attends sa réponse."); return false; }
     state.busy = "Claude cherche…";
     try {
       if (!sample) throw new Error("Claude indisponible");
-      const changed = await replaceMeal(sample, meal, list, state.settings);
-      if (!(await actions.save(async s => { for (const m of changed) await writeMeal(s, m); }))) return;
+      const list = state.meals, changed = await replaceMeal(sample, meal, list, state.settings);
+      if (changed.some(m => !same(list.find(x => mealId(x) === mealId(m)), current(mealId(m))))) {
+        toast("Ce plat a été modifié sur un autre appareil entre-temps, j'ai gardé cette version.");
+        return false;
+      }
+      if (!(await actions.saveMeals(changed))) return false;
       toast(`Nouveau plat : ${changed[0].title}`);
+      return true;
     } catch (e) {
       toast(e.code === "rate_limited" ? "Claude est très sollicité. J'ai gardé l'ancien plat, réessaie plus tard." : "Pas de proposition valable cette fois. J'ai gardé l'ancien plat, tu peux réessayer.");
+      return false;
     } finally { state.busy = null; render(); }
   },
   async generate(monday) {
@@ -68,14 +96,16 @@ const actions = {
     try {
       if (!sample) throw new Error("Claude indisponible");
       const history = [...new Map([...state.favorites, ...state.meals.filter(m => m.date < monday && m.date >= addDays(monday, -21))].map(m => [m.title, m])).values()];
-      const made = await generateWeek(sample, monday, state.settings, history, step);
-      if (state.meals.some(m => mondayOf(m.date) === monday)) return toast("Des menus sont arrivés entre-temps, je les ai gardés.");
-      await actions.save(async s => { for (const m of made) await writeMeal(s, m); });
+      const made = await generateWeek(sample, monday, state.settings, history, state.meals, step);
+      if (made.some(m => current(mealId(m)))) return toast("Des menus sont arrivés entre-temps, je les ai gardés.");
+      await actions.saveMeals(made);
     } catch { toast("Impossible de générer les menus cette fois. Rien n'a été enregistré, réessaie."); }
     finally { state.busy = null; render(); }
   },
   refreshCourses: () => watchers.forEach(w => w.refresh()),
 };
+const current = id => state.meals.find(m => mealId(m) === id);
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const writeMeal = (s, { id, ...m }) => s.put("meals/" + mealId(m), m);
 
 const watchers = new Map();
@@ -90,7 +120,10 @@ function followCourses() {
 let stopMeals;
 function followMeals() {
   stopMeals?.();
-  stopMeals = follow("meals", list => (state.meals = list), { where: [["date", ">=", addDays(mondayOf(state.today), -HISTORY)]] });
+  stopMeals = follow("meals", list => {
+    const { meals, invalid } = readMeals(list);
+    Object.assign(state, { docs: list, meals, invalidMeals: invalid });
+  }, { where: [["date", ">=", addDays(mondayOf(state.today), -HISTORY)]] });
 }
 const follow = (name, set, options) => store.watch(name, (list, cached) => {
   set(list);

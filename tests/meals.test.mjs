@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { expectedSlots, validateMeal, validateWeek, swapMeals, mealId } from "../app/js/meals.js";
+import { expectedSlots, validateMeal, validateWeek, swapMeals, mealId, readMeals } from "../app/js/meals.js";
 
 import { settings, meal, week } from "./fixtures.mjs";
 const M = "2027-01-04";
@@ -46,4 +46,22 @@ test("l'échange suit les plats en double et refuse de manger les restes avant l
   const w = at(week(), "2027-01-07", "soir", { batchOf: `${M}_soir`, ingredients: [] });
   assert.equal(swapMeals(w, `${M}_soir`, "2027-01-05_soir").find(m => mealId(m) === "2027-01-07_soir").batchOf, "2027-01-05_soir");
   assert.throws(() => swapMeals(w, `${M}_soir`, "2027-01-08_soir"), /restes/);
+});
+
+const ing = name => [{ name, qty: 100, unit: "g", aisle: "Autres" }];
+test("étiquette corrigée quand un ingrédient contient du gluten ou du lactose", () => {
+  for (const [name, expected] of [["Lait de vache", "lactose"], ["Farine de blé", "gluten"], ["Sauce soja", "gluten"], ["Spaghetti", "gluten"], ["Fromage râpé", "lactose"], ["Beurre", "lactose"], ["Flocon d'avoine", "gluten"], ["Yaourt grec", "lactose"], ["Pain complet", "gluten"],
+    ["Lait de coco", "aucune"], ["Crème de soja", "aucune"], ["Yaourt de soja", "aucune"], ["Beurre de cacahuète", "aucune"], ["Purée d'amande", "aucune"], ["Flocon d'avoine sans gluten", "aucune"], ["Farine de sarrasin", "aucune"], ["Pâtes sans gluten", "aucune"],
+    ["Boisson avoine", "aucune"], ["Lait d'amande", "aucune"], ["Pâte de curry", "aucune"], ["Nouille de riz", "aucune"], ["Pomme de terre", "aucune"], ["Laitue", "aucune"], ["Tamari sans gluten", "aucune"], ["Fromage sans lactose", "aucune"], ["Galette de sarrasin", "aucune"], ["Yaourt végétal coco", "aucune"], ["Pain sans gluten", "aucune"]])
+    assert.equal(validateMeal(meal(M, "soir", { ingredients: ing(name) })).tolerance, expected, name);
+});
+test("les restes héritent de la tolérance du plat d'origine, et les repas illisibles sont écartés", () => {
+  const { meals, invalid } = readMeals([meal(M, "soir", { tolerance: "gluten" }), meal("2027-01-06", "soir", { batchOf: `${M}_soir`, ingredients: [] }), { date: M, slot: "matin", title: "Cassé" }]);
+  assert.deepEqual([meals.map(m => m.tolerance), invalid], [["gluten", "gluten"], 1]);
+});
+test("jours consécutifs à cheval sur deux semaines", () => {
+  const w = at(week(), M, "soir", { tolerance: "lactose" });
+  assert.match(validateWeek([...w, meal("2027-01-03", "soir", { tolerance: "gluten" })], settings, M).join(), /suite/);
+  const end = at(week(), "2027-01-10", "soir", { tolerance: "lactose" });
+  assert.match(validateWeek([...end, meal("2027-01-11", "soir", { tolerance: "gluten" })], settings, M).join(), /suite/);
 });

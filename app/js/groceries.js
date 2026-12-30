@@ -1,7 +1,9 @@
-import { AISLES } from "./meals.js";
+import { AISLES, plain } from "./meals.js";
 
-const slug = text => text.toLowerCase().replace(/œ/g, "oe").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-  .split(/[^a-z0-9]+/).filter(Boolean).map(w => (w.length > 3 ? w.replace(/[sx]$/, "") : w)).join("-");
+// Mots qui ne changent pas le produit acheté. « sans » reste : le pain sans gluten est un autre produit.
+const IGNORED = new Set("de d du des la le les l au aux a en mur mure frais fraiche bio".split(" "));
+const slug = text => plain(text)
+  .split(/[^a-z0-9]+/).filter(Boolean).map(w => (w.length > 3 ? w.replace(/[sx]$/, "") : w)).filter(w => !IGNORED.has(w)).join("-");
 
 export function groceryList(meals) {
   const items = new Map(), aisles = new Map();

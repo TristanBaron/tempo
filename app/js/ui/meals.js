@@ -1,7 +1,7 @@
 import { addDays, capital, formatDay, isWeekend, mondayOf, weekDays } from "../dates.js";
 import { formatQty, groceryList } from "../groceries.js";
 import { expectedSlots, mealId, SLOTS, validateWeek } from "../meals.js";
-import { button, closeDialog, empty, h, openDialog } from "./dom.js";
+import { button, closeDialog, closeIf, empty, h, openDialog } from "./dom.js";
 
 const NAMES = { matin: "Matin", midi: "Midi", collation: "Collation", soir: "Dîner" };
 const inWeek = (state, monday) => state.meals.filter(m => m.date >= monday && m.date <= addDays(monday, 6));
@@ -15,10 +15,11 @@ export function openRecipe(state, actions, m) {
     if (change.disabled) return;
     change.disabled = true;
     change.textContent = "Claude cherche…";
-    await actions.replaceMeal(m, week);
-    closeDialog();
+    if (await actions.replaceMeal(m)) return closeIf(token);
+    change.disabled = false;
+    change.textContent = "Changer ce plat";
   }, { className: "primary" });
-  openDialog(h("h2", {}, m.title),
+  const token = openDialog(h("h2", {}, m.title),
     h("p", { className: "note" }, `${NAMES[m.slot]}, ${formatDay(m.date)}`),
     h("p", {}, h("span", {}, `${m.minutes} min`), " · ", h("span", {}, `${m.kcal.toLocaleString("fr-FR")} kcal`), " · ", h("span", {}, `${m.protein} g de protéines`)),
     m.tolerance !== "aucune" && h("p", { className: "alert" }, `Contient un peu de ${m.tolerance}`),
@@ -28,19 +29,23 @@ export function openRecipe(state, actions, m) {
     h("div", {}, (source ?? m).ingredients.map(i => h("div", { className: "ing" }, h("span", {}, i.name), h("span", {}, formatQty(i.qty, i.unit))))),
     h("h3", {}, "Préparation"), h("ol", {}, m.steps.map(s => h("li", {}, s))),
     h("div", { className: "field", style: "margin-top:20px" }, h("label", { htmlFor: "move" }, "Déplacer vers"),
-      h("select", { id: "move", onchange: async e => { if (await actions.swap(week, mealId(m), `${e.target.value}_${m.slot}`)) closeDialog(); else e.target.value = ""; } },
+      h("select", { id: "move", onchange: async e => { if (await actions.swap(m, `${e.target.value}_${m.slot}`)) closeIf(token); else e.target.value = ""; } },
         h("option", { value: "" }, "Choisir un jour, les deux plats s'échangent"), days.map(d => h("option", { value: d }, formatDay(d))))),
     h("div", { className: "actions" }, change,
-      button(m.favorite ? "Retirer des favoris" : "Ajouter aux favoris", async () => { if (await actions.save(s => s.patch("meals/" + mealId(m), { favorite: !m.favorite }))) closeDialog(); }),
+      button(m.favorite ? "Retirer des favoris" : "Ajouter aux favoris", async () => { if (await actions.save(s => s.patch("meals/" + mealId(m), { favorite: !m.favorite }))) closeIf(token); }),
       button("Fermer", closeDialog)));
 }
+
+const generateButton = (state, actions, text) => button(state.busy ?? text, () => actions.generate(state.monday), { className: "primary", disabled: !!state.busy });
 
 const tabs = view => h("div", { className: "switch" }, [["repas", "Menus"], ["courses", "Courses"]].map(([id, name]) =>
   h("a", { href: "#" + id, "aria-current": id === view ? "page" : null }, name)));
 
 function menus(state, actions, week) {
-  const problems = state.settings ? validateWeek(week, state.settings, state.monday) : [];
+  const problems = state.settings ? validateWeek(state.meals, state.settings, state.monday) : [];
+  const missing = weekDays(state.monday).flatMap(d => expectedSlots(d).map(s => `${d}_${s}`)).filter(id => !week.some(m => mealId(m) === id));
   return [
+    missing.length > 0 && state.settings && h("div", { className: "box" }, h("p", {}, `Il manque ${missing.length} repas cette semaine.`), generateButton(state, actions, "Compléter la semaine")),
     problems.length > 0 && h("details", { className: "box" }, h("summary", {}, `${problems.length} point${problems.length > 1 ? "s" : ""} à vérifier dans ces menus`),
       h("ul", {}, problems.map(p => h("li", {}, p.replace(/\d{4}-\d\d-\d\d/, d => formatDay(d)))))),
     h("div", { className: "days" }, weekDays(state.monday).map(date => {
@@ -66,9 +71,8 @@ function groceries(state, actions, week) {
 
 export function render(root, state, actions) {
   const week = inWeek(state, state.monday), view = state.tab;
-  const generate = button(state.busy ?? "Générer la semaine", () => actions.generate(state.monday), { className: "primary", disabled: !!state.busy });
-  root.replaceChildren(tabs(view), ...(week.length
+  root.replaceChildren(tabs(view), ...(state.invalidMeals ? [h("p", { className: "alert" }, `${state.invalidMeals} repas illisible${state.invalidMeals > 1 ? "s" : ""}, à compléter ou à recréer.`)] : []), ...(week.length
     ? (view === "courses" ? groceries : menus)(state, actions, week).filter(Boolean)
     : [h("div", { className: "box" }, empty("Pas encore de menus pour cette semaine. Ils sont créés chaque vendredi pour la semaine suivante."),
-        state.settings ? generate : h("p", {}, "Renseigne d'abord tes critères dans les réglages."))]));
+        state.settings ? generateButton(state, actions, "Générer la semaine") : h("p", {}, "Renseigne d'abord tes critères dans les réglages."))]));
 }

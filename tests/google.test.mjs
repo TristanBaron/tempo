@@ -13,7 +13,7 @@ function world(feed) {
   const make = (title, start, end, o = {}) => {
     const tags = {}; w.writes++;
     const e = { title, start, end, location: o.location ?? "", description: o.description ?? "",
-      setTag: (k, v) => (tags[k] = v), getTag: k => tags[k] ?? null, isAllDayEvent: () => !!o.allDay,
+      setTag: (k, v) => { if (w.failTag) throw new Error("quota"); tags[k] = v; }, getTag: k => tags[k] ?? null, isAllDayEvent: () => !!o.allDay, getAllDayStartDate: () => e.start, getAllDayEndDate: () => e.end,
       getTitle: () => e.title, getStartTime: () => e.start, getEndTime: () => e.end, getLocation: () => e.location, getDescription: () => e.description,
       setTitle: v => { e.title = v; w.writes++; }, setTime: (a, b) => { e.start = a; e.end = b; w.writes++; },
       setAllDayDates: (a, b) => { e.start = a; e.end = b; w.writes++; },
@@ -96,4 +96,16 @@ test("deux exécutions simultanées : la seconde s'arrête", () => {
 });
 test("install programme un passage toutes les 15 minutes", () => {
   const w = world(ics(A)); w.ctx.install(); assert.deepEqual([w.every, w.events.length], [15, 1]);
+});
+
+test("étiquette impossible : pas de doublon au passage suivant", () => {
+  const w = world(ics(A)); w.failTag = true; assert.throws(() => w.ctx.sync()); assert.equal(w.events.length, 0);
+  w.failTag = false; w.ctx.sync(); assert.equal(w.events.length, 1);
+});
+test("cours très lointain : pas ajouté à chaque passage", () => {
+  const w = world(ics(A, vevent("far", ":20290105T081500Z", ":20290105T104500Z"))); w.ctx.sync(); w.props.LAST_FEED = ""; w.ctx.sync(); assert.equal(w.events.length, 1);
+});
+test("journée entière : bon jour, aucune réécriture", () => {
+  const w = world(ics(vevent("j", ";VALUE=DATE:20270105", ";VALUE=DATE:20270106"))); w.ctx.sync();
+  assert.equal(w.events[0].start.getDate(), 5); const n = w.writes; w.props.LAST_FEED = ""; w.ctx.sync(); assert.equal(w.writes, n);
 });

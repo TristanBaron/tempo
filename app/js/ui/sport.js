@@ -1,6 +1,6 @@
-import { formatDay, weekDays } from "../dates.js";
+import { addDays, daysBetween, formatDay, weekDays } from "../dates.js";
 import { conflicts, sessionsOn } from "../sport.js";
-import { button, closeDialog, empty, h, openDialog, openForm } from "./dom.js";
+import { button, closeDialog, closeIf, empty, h, openDialog, openForm } from "./dom.js";
 
 const when = (date, time) => [
   { name: "date", label: "Jour", type: "date", value: date, required: true }, { name: "time", label: "Heure", type: "time", value: time, required: true }];
@@ -8,18 +8,21 @@ const when = (date, time) => [
 export function openSession(state, actions, s, date) {
   const path = "sessions/" + s.id, done = s.doneDates.includes(date);
   const content = state.workouts.find(w => w.id === s.workoutId)?.content;
-  const act = async write => { if (await actions.save(write)) closeDialog(); };
-  const skip = store => store.patch(path, { skippedDates: [...s.skippedDates, date] });
-  openDialog(h("h2", {}, s.name),
+  // Au moment d'écrire, on repart de la version la plus récente : un autre appareil a pu la modifier.
+  const latest = () => { const now = state.sessions.find(x => x.id === s.id); if (!now) throw new Error("Cette séance a été supprimée sur un autre appareil."); return now; };
+  const act = async write => { if (await actions.save(write)) closeIf(token); };
+  const skip = store => store.patch(path, { skippedDates: [...new Set([...latest().skippedDates, date])] });
+  const token = openDialog(h("h2", {}, s.name),
     h("p", {}, `${formatDay(date)} à ${s.time}, ${s.minutes} min${s.weekly ? ", chaque semaine" : ""}`),
     content && h("p", { className: "box pre" }, content),
     h("div", { className: "actions" },
-      button(done ? "Marquer non faite" : "Marquer faite", () => act(st => st.patch(path, { doneDates: done ? s.doneDates.filter(d => d !== date) : [...s.doneDates, date] })), { className: "primary" }),
+      button(done ? "Marquer non faite" : "Marquer faite", () => act(st => { const { doneDates } = latest(); return st.patch(path, { doneDates: done ? doneDates.filter(d => d !== date) : [...new Set([...doneDates, date])] }); }), { className: "primary" }),
       button("Déplacer", () => openForm("Déplacer la séance", [...when(date, s.time), ...(s.weekly ? [{ name: "all", label: "Déplacer aussi toutes les suivantes", type: "checkbox" }] : [])], v => actions.save(async st => {
         if (!s.weekly || v.all) {
           // La série garde son passé : elle s'arrête ici et une nouvelle prend la suite.
           if (!s.weekly) return st.patch(path, { date: v.date, time: v.time });
-          await st.create("sessions", { ...copy(s), date: v.date, time: v.time });
+          const now = latest(), shift = daysBetween(date, v.date);
+          await st.create("sessions", { ...copy(now), date: v.date, time: v.time, skippedDates: now.skippedDates.filter(d => d > date).map(d => addDays(d, shift)), ...(now.until && { until: addDays(now.until, shift) }) });
           return s.date === date ? st.remove(path) : st.patch(path, { until: date });
         }
         await st.create("sessions", { ...copy(s), date: v.date, time: v.time, weekly: false });
