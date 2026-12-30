@@ -1,0 +1,153 @@
+import { generateWeek, replaceMeal, watchCourses } from "./claude.js";
+import { addDays, formatDay, mondayOf, todayParis } from "./dates.js";
+import { mealId, swapMeals } from "./meals.js";
+import { openStore } from "./store.js";
+import { empty, toast } from "./ui/dom.js";
+import * as meals from "./ui/meals.js";
+import * as settings from "./ui/settings.js";
+import * as sport from "./ui/sport.js";
+import * as tasks from "./ui/tasks.js";
+import * as today from "./ui/today.js";
+import * as week from "./ui/week.js";
+
+const $ = id => document.getElementById(id);
+const screens = { aujourdhui: today, semaine: week, repas: meals, courses: meals, sport, taches: tasks, reglages: settings };
+const weekly = ["semaine", "repas", "courses", "sport"];
+const HISTORY = 28; // jours de menus gardés sous la main
+
+const state = {
+  today: todayParis(), monday: mondayOf(todayParis()), tab: "aujourdhui", busy: null,
+  tasks: [], workouts: [], sessions: [], meals: [], favorites: [], settings: null, weights: [], groceries: [], courses: {},
+};
+const waiting = new Set(["tasks", "workouts", "sessions", "meals", "settings"]);
+let store, mcp, sample, problem = null;
+
+function render() {
+  const { tab, monday } = state, root = $("screen");
+  $("title").textContent = tab === "aujourdhui" ? formatDay(state.today) : tab === "taches" ? "Tâches" : tab === "reglages" ? "Réglages"
+    : `${formatDay(monday, { day: "numeric", month: monday.slice(0, 7) === addDays(monday, 6).slice(0, 7) ? undefined : "short" })} au ${formatDay(addDays(monday, 6), { day: "numeric", month: "long" })}`;
+  $("weeknav").hidden = !weekly.includes(tab);
+  $("prev").disabled = monday <= addDays(mondayOf(state.today), -HISTORY);
+  $("quick").hidden = tab !== "taches" || !store;
+  for (const a of document.querySelectorAll("nav a, #gear")) {
+    if (a.hash === "#" + (tab === "courses" ? "repas" : tab)) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  }
+  if (problem) return root.replaceChildren(empty(problem));
+  if (waiting.size) return root.replaceChildren(empty("Chargement…"));
+  const focused = root.contains(document.activeElement) ? document.activeElement.id : "";
+  screens[tab].render(root, state, actions);
+  if (focused) $(focused)?.focus({ preventScroll: true });
+}
+
+const actions = {
+  async save(write) {
+    try { await write(store); return true; }
+    catch (e) {
+      toast(e.code === "quota_exceeded" ? "Stockage plein : modification non enregistrée." : e.code ? "Modification non enregistrée. Vérifie ta connexion et réessaie." : e.message);
+      render();
+      return false;
+    }
+  },
+  swap: (list, a, b) => actions.save(async s => { for (const m of swapMeals(list, a, b)) await writeMeal(s, m); }),
+  async replaceMeal(meal, list) {
+    if (state.busy) return;
+    state.busy = "Claude cherche…";
+    try {
+      if (!sample) throw new Error("Claude indisponible");
+      const changed = await replaceMeal(sample, meal, list, state.settings);
+      if (!(await actions.save(async s => { for (const m of changed) await writeMeal(s, m); }))) return;
+      toast(`Nouveau plat : ${changed[0].title}`);
+    } catch (e) {
+      toast(e.code === "rate_limited" ? "Claude est très sollicité. J'ai gardé l'ancien plat, réessaie plus tard." : "Pas de proposition valable cette fois. J'ai gardé l'ancien plat, tu peux réessayer.");
+    } finally { state.busy = null; render(); }
+  },
+  async generate(monday) {
+    if (state.busy) return;
+    const step = (i, total) => { state.busy = `Claude compose tes menus, étape ${i} sur ${total}…`; render(); };
+    step(1, 3);
+    try {
+      if (!sample) throw new Error("Claude indisponible");
+      const history = [...new Map([...state.favorites, ...state.meals.filter(m => m.date < monday && m.date >= addDays(monday, -21))].map(m => [m.title, m])).values()];
+      const made = await generateWeek(sample, monday, state.settings, history, step);
+      if (state.meals.some(m => mondayOf(m.date) === monday)) return toast("Des menus sont arrivés entre-temps, je les ai gardés.");
+      await actions.save(async s => { for (const m of made) await writeMeal(s, m); });
+    } catch { toast("Impossible de générer les menus cette fois. Rien n'a été enregistré, réessaie."); }
+    finally { state.busy = null; render(); }
+  },
+  refreshCourses: () => watchers.forEach(w => w.refresh()),
+};
+const writeMeal = (s, { id, ...m }) => s.put("meals/" + mealId(m), m);
+
+const watchers = new Map();
+function followCourses() {
+  if (mcp === undefined) return;
+  const wanted = new Set([mondayOf(state.today), state.monday]);
+  for (const [monday, stop] of watchers) if (!wanted.has(monday)) { stop(); watchers.delete(monday); }
+  for (const monday of wanted) if (!watchers.has(monday))
+    watchers.set(monday, watchCourses(mcp, monday, result => { state.courses[monday] = result; render(); }));
+}
+
+let stopMeals;
+function followMeals() {
+  stopMeals?.();
+  stopMeals = follow("meals", list => (state.meals = list), { where: [["date", ">=", addDays(mondayOf(state.today), -HISTORY)]] });
+}
+const follow = (name, set, options) => store.watch(name, (list, cached) => {
+  set(list);
+  if (!options?.extra && (!cached || list.length)) waiting.delete(name);
+  if (!waiting.size) { clearTimeout(slow); problem = null; }
+  render();
+}, { ...options, onError: () => { problem = "Tes données ne sont plus accessibles. Ferme et rouvre l'app."; render(); } });
+
+function go(monday) { state.monday = monday; followCourses(); render(); }
+$("prev").onclick = () => go(addDays(state.monday, -7));
+$("next").onclick = () => go(addDays(state.monday, 7));
+$("now").onclick = () => go(mondayOf(state.today));
+$("quick").onsubmit = async e => {
+  e.preventDefault();
+  const title = $("quick-title"), due = $("quick-due"), text = title.value.trim();
+  if (!text) return;
+  const task = { title: text, due: due.value || null, done: false, createdAt: Date.now() };
+  title.value = "";
+  if (await actions.save(s => s.create("tasks", task))) due.value = "";
+  else if (!title.value) title.value = text;
+};
+
+function route() {
+  const tab = location.hash.slice(1);
+  state.tab = screens[tab] ? tab : "aujourdhui";
+  render();
+  scrollTo(0, 0);
+}
+addEventListener("hashchange", route);
+
+setInterval(() => {
+  const date = todayParis();
+  if (date === state.today) return;
+  const wasCurrent = state.monday === mondayOf(state.today);
+  state.today = date;
+  if (wasCurrent) state.monday = mondayOf(date);
+  if (store) followMeals();
+  followCourses();
+  render();
+}, 30e3);
+
+const slow = setTimeout(() => { problem = "Tes données tardent à répondre. Vérifie ta connexion, l'app continue d'essayer."; render(); }, 10e3);
+
+// Une mise à jour de l'app recharge la page : la tâche en cours de saisie est conservée.
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({ title: $("quick-title").value, due: $("quick-due").value }));
+hot?.ready?.(saved => { if (saved?.title) { $("quick-title").value = saved.title; $("quick-due").value = saved.due ?? ""; } });
+
+route();
+const use = name => (window.claude ? window.claude.use(name).catch(() => null) : Promise.resolve(null));
+use("mcp").then(m => { mcp = m; followCourses(); });
+use("sample").then(s => { sample = s; });
+use("db").then(db => {
+  if (!db) { clearTimeout(slow); problem = "Tes données ne sont pas accessibles ici. Ouvre l'app en étant connecté à ton compte Claude."; return render(); }
+  store = openStore(db);
+  for (const name of ["tasks", "workouts", "sessions", "weights", "groceries"]) follow(name, list => (state[name] = list));
+  follow("settings", list => (state.settings = list.find(d => d.id === "meals") ?? null));
+  follow("meals", list => (state.favorites = list), { extra: true, where: [["favorite", "==", true]] });
+  followMeals();
+});

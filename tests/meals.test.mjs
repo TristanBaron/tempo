@@ -1,13 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { expectedSlots, validateMeal, validateWeek, swapMeals, mealId } from "../app/js/meals.js";
-import { weekDays } from "../app/js/dates.js";
 
-export const settings = { kcalMin: 2500, kcalTarget: 3000, kcalCrous: 700, toleranceMax: 3 };
+import { settings, meal, week } from "./fixtures.mjs";
 const M = "2027-01-04";
-export const meal = (date, slot, o = {}) => ({ date, slot, title: slot + date, minutes: 10, kcal: slot === "soir" ? 1050 : 850, protein: 40, tolerance: "aucune",
-  ingredients: [{ name: "Riz", qty: 100, unit: "g", aisle: "Épicerie" }], steps: ["Cuire."], ...o });
-export const week = () => weekDays(M).flatMap(d => expectedSlots(d).map(s => meal(d, s)));
 const at = (w, date, slot, o) => w.map(m => (m.date === date && m.slot === slot ? { ...m, ...o } : m));
 
 test("repas attendus", () => {

@@ -1,0 +1,46 @@
+import { formatDay, mondayOf } from "../dates.js";
+import { suggestKcal } from "../weight.js";
+import { button, empty, h, openForm, toast } from "./dom.js";
+import { coursesNotice } from "./shared.js";
+
+const n = v => v.toLocaleString("fr-FR");
+const number = (name, label, value, min, max) => ({ name, label, value, type: "number", min, max, required: true });
+
+const edit = (actions, s = {}) => openForm("Critères des repas", [
+  { name: "criteria", label: "Mes critères", type: "textarea", value: s.criteria, required: true },
+  number("kcalMin", "Minimum par jour, en kcal", s.kcalMin, 1500, 6000), number("kcalTarget", "Cible par jour, en kcal", s.kcalTarget, 1500, 6000),
+  number("kcalCrous", "Déjeuner au CROUS, en kcal", s.kcalCrous, 0, 2000), number("proteinTarget", "Protéines par jour, en grammes", s.proteinTarget, 30, 300),
+  number("toleranceMax", "Plats avec gluten ou lactose, maximum par semaine", s.toleranceMax, 0, 21),
+  number("minutesWeekday", "Temps de cuisine en semaine, en minutes", s.minutesWeekday, 5, 240), number("minutesWeekend", "Temps de cuisine le week-end, en minutes", s.minutesWeekend, 5, 240),
+  number("budgetMin", "Budget minimum par semaine, en euros", s.budgetMin, 0, 500), number("budgetMax", "Budget maximum par semaine, en euros", s.budgetMax, 0, 500),
+  { name: "equipment", label: "Matériel, séparé par des virgules", value: s.equipment?.join(", "), required: true },
+], v => {
+  if (v.kcalTarget < v.kcalMin) { toast("La cible doit être au moins égale au minimum."); return false; }
+  return actions.save(st => st.merge("settings/meals", { ...v, equipment: v.equipment.split(",").map(x => x.trim()).filter(Boolean) }));
+});
+
+const weigh = (state, actions) => openForm("Noter mon poids", [
+  { name: "date", label: "Date", type: "date", value: state.today, max: state.today, required: true }, { name: "kg", label: "Poids en kg", inputMode: "decimal", required: true },
+], v => {
+  const kg = Number(v.kg.replace(",", "."));
+  if (!(kg >= 30 && kg <= 250)) { toast("Vérifie le poids saisi."); return false; }
+  return actions.save(st => st.put("weights/" + v.date, { kg }));
+});
+
+export function render(root, state, actions) {
+  const s = state.settings, weights = state.weights.map(w => ({ date: w.id, kg: w.kg })).sort((a, b) => b.date.localeCompare(a.date));
+  const advice = s && suggestKcal(weights, s, state.today);
+  const facts = s && [["Calories par jour", `${n(s.kcalMin)} minimum, ${n(s.kcalTarget)} visées`], ["Protéines par jour", `${s.proteinTarget} g`], ["CROUS", `${s.kcalCrous} kcal`],
+    ["Gluten ou lactose", `${s.toleranceMax} plats par semaine`], ["Cuisine", `${s.minutesWeekday} min, ${s.minutesWeekend} le week-end`], ["Budget", `${s.budgetMin} à ${s.budgetMax} €`]];
+  root.replaceChildren(h("div", { className: "duo" },
+    h("section", {}, h("div", { className: "head" }, h("h2", {}, "Critères des repas"), button(s ? "Modifier" : "Renseigner", () => edit(actions, s))),
+      s ? [h("dl", { className: "facts box" }, facts.map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v)))), h("p", { className: "pre" }, s.criteria), h("p", { className: "note" }, `Matériel : ${s.equipment.join(", ")}. Les changements s'appliquent aux prochains menus.`)]
+        : empty("Aucun critère enregistré.")),
+    h("div", {},
+      h("section", {}, h("div", { className: "head" }, h("h2", {}, "Mon poids"), button("Noter mon poids", () => weigh(state, actions))),
+        advice && h("p", {}, advice.reason),
+        advice?.change ? button(`Passer à ${n(s.kcalTarget + advice.change)}, soit ${advice.change > 0 ? "+" : "−"}200 kcal par jour`,
+          () => actions.save(st => st.patch("settings/meals", { kcalTarget: s.kcalTarget + advice.change, kcalChangedAt: state.today })), { className: "primary" }) : null,
+        weights.slice(0, 8).map(w => h("div", { className: "ing" }, h("span", {}, formatDay(w.date)), h("strong", {}, `${n(w.kg)} kg`)))),
+      h("section", {}, h("div", { className: "head" }, h("h2", {}, "Mes cours"), button("Actualiser", actions.refreshCourses)), coursesNotice(state, mondayOf(state.today))))));
+}

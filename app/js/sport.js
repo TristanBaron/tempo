@@ -4,7 +4,7 @@ const toMinutes = time => { const [h, m] = time.split(":"); return h * 60 + +m; 
 
 export const sessionsOn = (sessions, date) => sessions.filter(s => {
   const gap = daysBetween(s.date, date);
-  return s.weekly ? gap >= 0 && gap % 7 === 0 && !s.skippedDates?.includes(date) : gap === 0;
+  return s.weekly ? gap >= 0 && !(s.until <= date) && gap % 7 === 0 && !s.skippedDates?.includes(date) : gap === 0;
 }).sort((a, b) => a.time.localeCompare(b.time));
 
 export function conflicts(session, date, courses) {

@@ -1,0 +1,59 @@
+// Petites briques d'affichage. Les textes passent toujours par des nœuds texte, jamais par du HTML.
+export function h(tag, props = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props ?? {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k in el && k !== "list") el[k] = v;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  el.append(...children.flat(Infinity).filter(c => c !== null && c !== undefined && c !== false));
+  return el;
+}
+
+const dialog = document.getElementById("dialog");
+export const closeDialog = () => dialog.close();
+export function openDialog(...content) {
+  dialog.replaceChildren(...content.filter(Boolean));
+  if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
+}
+dialog.addEventListener("click", e => { if (e.target === dialog) closeDialog(); });
+
+let timer;
+export function toast(message) {
+  const el = document.getElementById("toast");
+  el.textContent = message;
+  clearTimeout(timer);
+  timer = setTimeout(() => (el.textContent = ""), 6000);
+}
+
+// Champs : {name, label, type, value, required, options, min, max}. onSubmit reçoit les valeurs ; true ferme la fenêtre.
+export function openForm(title, fields, onSubmit) {
+  const inputs = {};
+  const rows = fields.map(f => {
+    const id = "f-" + f.name;
+    const input = f.options
+      ? h("select", { id }, f.options.map(([value, text]) => h("option", { value, selected: value === f.value }, text)))
+      : f.type === "textarea" ? h("textarea", { id, value: f.value ?? "", required: f.required })
+      : h("input", { id, type: f.type ?? "text", required: f.required, min: f.min, max: f.max, step: f.step, inputMode: f.inputMode, autocomplete: "off",
+          ...(f.type === "checkbox" ? { checked: !!f.value } : { value: f.value ?? "" }) });
+    inputs[f.name] = input;
+    const label = h("label", { htmlFor: id }, f.label);
+    return f.type === "checkbox" ? h("div", { className: "field inline" }, input, label) : h("div", { className: "field" }, label, input);
+  });
+  const save = h("button", { className: "primary" }, "Enregistrer");
+  openDialog(h("h2", {}, title), h("form", {
+    onsubmit: async e => {
+      e.preventDefault();
+      if (save.disabled) return;
+      save.disabled = true;
+      const values = Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.type === "checkbox" ? i.checked : i.type === "number" ? i.valueAsNumber : i.value.trim()]));
+      if (await onSubmit(values)) closeDialog();
+      save.disabled = false;
+    },
+  }, rows, h("div", { className: "actions" }, save, h("button", { type: "button", onclick: closeDialog }, "Annuler"))));
+}
+
+export const button = (text, onclick, props = {}) => h("button", { type: "button", onclick, ...props }, text);
+export const empty = text => h("p", { className: "empty" }, text);

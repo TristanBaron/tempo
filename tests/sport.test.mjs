@@ -19,3 +19,7 @@ test("chevauchement avec un cours", () => {
   assert.equal(conflicts(s, "2027-01-04", [c("09:00", "11:00"), c("12:00", "13:00")]).length, 0);
   assert.equal(conflicts(s, "2027-01-11", [c("09:15", "11:45")]).length, 0);
 });
+test("série arrêtée à une date", () => {
+  assert.equal(sessionsOn([{ ...s, until: "2027-01-25" }], "2027-01-11").length, 1);
+  assert.equal(sessionsOn([{ ...s, until: "2027-01-25" }], "2027-01-25").length, 0);
+});
