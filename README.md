@@ -1,4 +1,4 @@
-# Ma semaine
+# Tempo
 
 App personnelle : cours, repas, sport et tâches. Elle tourne comme artefact Claude privé.
 

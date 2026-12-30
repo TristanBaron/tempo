@@ -1,5 +1,5 @@
 /**
- * Ma semaine : recopie l'emploi du temps (iCal) dans l'agenda Google « Cours ».
+ * Tempo : recopie l'emploi du temps (iCal) dans l'agenda Google « Cours ».
  * 1. Colle ton lien ci-dessous.  2. Exécute install() une seule fois.
  */
 const LIEN = "COLLE_TON_LIEN_ICI";

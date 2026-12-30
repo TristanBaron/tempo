@@ -1,1 +1,1 @@
-{"name":"ma-semaine","private":true,"type":"module","scripts":{"test":"node --test tests/*.test.mjs && node tests/ui.mjs"}}
+{"name":"tempo","private":true,"type":"module","scripts":{"test":"node --test tests/*.test.mjs && node tests/ui.mjs"}}
