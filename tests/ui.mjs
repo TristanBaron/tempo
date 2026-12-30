@@ -314,6 +314,47 @@ test("repas déplacé vers un jour vide : un seul plat, des courses justes", { h
   assert.deepEqual(Object.keys(await data()).filter(p => p.startsWith("meals/")), ["meals/2027-01-07_soir"]);
   assert.equal(await main.locator("button.card").count(), 1); await page.evaluate(() => (location.hash = "courses")); await see(main, "100 g");
 });
+const allDay = { summary: "Semaine projet", start: { date: "2027-01-05" }, end: { date: "2027-01-06" } };
+test("accueil : une journée entière n'est pas une journée finie", { events: [event("j", allDay)] }, async ({ main, dialog, btn }) => {
+  const hero = main.locator(".hero"); await see(hero, "Semaine projet"); await see(hero, "Toute la journée"); assert.equal(await hero.getByText("C'est tout").count(), 0);
+  await btn("Voir le cours", hero).click(); await see(dialog, "Toute la journée");
+});
+test("accueil : matinée finie, on ne parle pas de soirée", { db: { ...w1, ...s1({ time: "06:00", minutes: 30 }) } }, async ({ main }) => {
+  await see(main, "C'est tout pour aujourd'hui"); await see(main, "Profite de ta journée");
+});
+test("nom fait d'espaces refusé, la fenêtre reste ouverte", { hash: "#taches", db: { ...w1, "tasks/a": { title: "Dossier", due: null, done: false, createdAt: 1 } } }, async ({ page, main, dialog, btn, data }) => {
+  await btn("Modifier", main).click(); await dialog.getByLabel("Tâche").fill("   "); await btn("Enregistrer", dialog).click(); await see(page.locator("#toast"), "Remplis le champ « Tâche ».");
+  await btn("Annuler", dialog).click(); assert.equal((await data())["tasks/a"].title, "Dossier");
+  await page.evaluate(() => (location.hash = "sport")); await btn("Modifier Haut du corps", main).click(); await dialog.getByLabel("Nom").fill(" "); await btn("Enregistrer", dialog).click(); await btn("Annuler", dialog).click();
+  assert.equal((await data())["workouts/w"].name, "Haut du corps");
+});
+test("élément supprimé ailleurs pendant sa modification : signalé, saisie gardée", { hash: "#taches", db: { ...w1, "tasks/a": { title: "Dossier", due: null, done: false, createdAt: 1 }, "tasks/b": { title: "Autre", due: null, done: false, createdAt: 2 } } }, async ({ page, main, dialog, btn, server, refresh, data }) => {
+  const gone = async path => { server.db.write([{ type: "remove", path }]); await refresh(); };
+  await btn("Modifier « Dossier »", main).click(); await dialog.getByLabel("Tâche").fill("Long texte"); await gone("tasks/a"); await until(async () => !(await main.getByText("Dossier").count()), "tâche retirée");
+  await btn("Enregistrer", dialog).click(); await see(page.locator("#toast"), "Cette tâche a été supprimée sur un autre appareil."); assert.equal(await dialog.getByLabel("Tâche").inputValue(), "Long texte"); await btn("Annuler", dialog).click();
+  await page.evaluate(() => (location.hash = "sport")); await btn("Modifier Haut du corps", main).click(); await gone("workouts/w"); await until(async () => !(await main.getByText("Haut du corps").count()), "séance type retirée");
+  await btn("Enregistrer", dialog).click(); await see(page.locator("#toast"), "Cette séance type a été supprimée sur un autre appareil."); await btn("Annuler", dialog).click(); assert.equal((await data())["workouts/w"], undefined);
+});
+for (const weekly of [false, true]) test(`séance supprimée ailleurs puis déplacée : rien n'est créé, répétée : ${weekly}`, { hash: "#sport", db: { ...w1, ...s1({ weekly }) } }, async ({ page, main, dialog, btn, server, refresh, data }) => {
+  await btn("Haut du corps, mardi 5 janvier", main).click(); await btn("Déplacer", dialog).click(); server.db.write([{ type: "remove", path: "sessions/s" }]); await refresh(); await see(main, "Aucune séance cette semaine.");
+  await dialog.getByLabel("Jour").fill("2027-01-07"); await btn("Enregistrer", dialog).click(); await see(page.locator("#toast"), "Cette séance a été supprimée sur un autre appareil."); await btn("Annuler", dialog).click();
+  await refresh(); await see(main, "Aucune séance cette semaine."); assert.deepEqual(Object.keys(await data()).filter(p => p.startsWith("sessions/")), []);
+});
+const slow = { "settings/meals": settings, "weights/2026-12-15": { kg: 70 }, "weights/2027-01-05": { kg: 70 } };
+test("cible changée à la main : le conseil repart de zéro", { hash: "#reglages", db: slow }, async ({ main, dialog, btn, data }) => {
+  const advice = main.getByRole("button", { name: /Passer à/ }), change = async (label, value) => { await btn("Modifier", main).click(); await dialog.getByLabel(label).fill(value); await btn("Enregistrer", dialog).click(); await dialog.waitFor({ state: "detached" }); };
+  await advice.waitFor(); await change("Mes critères", "Sans poisson"); assert.equal((await data())["settings/meals"].kcalChangedAt, undefined); await advice.waitFor();
+  await change("Cible par jour", "3400"); assert.equal((await data())["settings/meals"].kcalChangedAt, "2027-01-05"); await see(main, "Il faut au moins deux semaines"); assert.equal(await advice.count(), 0);
+});
+test("première fois : les critères se renseignent", { hash: "#reglages" }, async ({ main, dialog, btn, data }) => {
+  await btn("Renseigner", main).click(); const values = { "Mes critères": "Sans porc", "Minimum par jour": 2500, "Cible par jour": 3000, "Déjeuner au CROUS": 700, "Protéines par jour": 100, "Plats avec gluten": 3, "Temps de cuisine en semaine": 25, "Temps de cuisine le week-end": 40, "Budget minimum": 40, "Budget maximum": 70, "Matériel": "four, poêle" };
+  for (const [label, value] of Object.entries(values)) await dialog.getByLabel(label).fill(String(value));
+  await btn("Enregistrer", dialog).click(); await see(main, "Sans porc"); const s = (await data())["settings/meals"]; assert.deepEqual([s.kcalTarget, s.equipment], [3000, ["four", "poêle"]]);
+});
+test("budget minimum au-dessus du maximum refusé", { hash: "#reglages", db: slow }, async ({ page, main, dialog, btn, data }) => {
+  await btn("Modifier", main).click(); await dialog.getByLabel("Budget minimum").fill("90"); await btn("Enregistrer", dialog).click(); await see(page.locator("#toast"), "Le budget maximum doit être au moins égal au minimum.");
+  assert.equal((await data())["settings/meals"].budgetMin, 40); await dialog.getByLabel("Budget maximum").fill("90"); await btn("Enregistrer", dialog).click(); await until(async () => (await data())["settings/meals"].budgetMin === 90, "budget enregistré");
+});
 test("aucune trace de la génération dans l'app", { hash: "#repas", db: { "settings/meals": settings } }, async ({ page, main }) => {
   await see(main, /Pas encore de menus/); assert.equal(await page.getByRole("button", { name: /Générer|Compléter|Changer ce plat/ }).count(), 0);
 });

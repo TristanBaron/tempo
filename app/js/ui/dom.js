@@ -66,6 +66,8 @@ export function openForm(title, fields, onSubmit) {
     onsubmit: async e => {
       e.preventDefault();
       if (save.disabled || !fields.every(f => f.type !== "date" || checkDate(inputs[f.name].value))) return;
+      const blank = fields.find(f => f.required && f.type !== "checkbox" && !inputs[f.name].value.trim()); // des espaces ne sont pas une réponse
+      if (blank) return toast(`Remplis le champ « ${blank.label} ».`);
       save.disabled = true;
       const values = Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.type === "checkbox" ? i.checked : i.type === "number" ? i.valueAsNumber : i.value.trim()]));
       if (await onSubmit(values)) closeIf(token);
@@ -74,5 +76,11 @@ export function openForm(title, fields, onSubmit) {
   }, rows, h("div", { className: "actions" }, save, h("button", { type: "button", onclick: closeDialog }, "Annuler"))));
 }
 
+// À appeler dans un enregistrement : un élément supprimé ailleurs ne doit pas perdre une saisie en silence.
+export function latest(list, id, name) {
+  const item = list.find(x => x.id === id);
+  if (!item) throw new Error(`Cette ${name} a été supprimée sur un autre appareil.`);
+  return item;
+}
 export const button = (text, onclick, props = {}) => h("button", { type: "button", onclick, ...props }, text);
 export const empty = text => h("p", { className: "empty" }, text);

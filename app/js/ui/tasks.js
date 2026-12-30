@@ -1,10 +1,10 @@
 import { formatDay } from "../dates.js";
-import { button, closeDialog, empty, h, openForm } from "./dom.js";
+import { button, closeDialog, empty, h, latest, openForm } from "./dom.js";
 
-function edit(actions, task) {
+function edit(state, actions, task) {
   openForm("Modifier la tâche", [
     { name: "title", label: "Tâche", value: task.title, required: true }, { name: "due", label: "Date, facultative", type: "date", value: task.due },
-  ], v => actions.save(s => s.patch("tasks/" + task.id, { title: v.title, due: v.due || null })));
+  ], v => actions.save(s => { latest(state.tasks, task.id, "tâche"); return s.patch("tasks/" + task.id, { title: v.title, due: v.due || null }); }));
   document.querySelector("dialog .actions").append(button("Supprimer", async () => {
     if (await actions.save(s => s.remove("tasks/" + task.id))) closeDialog();
   }, { className: "danger" }));
@@ -16,7 +16,7 @@ export function taskRow(state, actions, t) {
   return h("div", { className: "check" + (t.done ? " done" : "") },
     h("input", { type: "checkbox", id, checked: t.done, onchange: e => actions.save(s => s.patch("tasks/" + t.id, { done: e.target.checked })) }),
     h("label", { htmlFor: id }, t.title),
-    button(when || "Modifier", () => edit(actions, t), { className: late ? "alert" : "", "aria-label": `Modifier « ${t.title} »${when ? ", " + when : ""}` }));
+    button(when || "Modifier", () => edit(state, actions, t), { className: late ? "alert" : "", "aria-label": `Modifier « ${t.title} »${when ? ", " + when : ""}` }));
 }
 
 export function render(root, state, actions) {

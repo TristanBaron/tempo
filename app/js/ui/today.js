@@ -1,7 +1,7 @@
 import { addDays, capital, formatDay, mondayOf, parisParts, weekDays } from "../dates.js";
 import { groceryList } from "../groceries.js";
 import { SLOTS } from "../meals.js";
-import { progress, spotlight, timing } from "../next.js";
+import { EVENING, progress, spotlight, timing } from "../next.js";
 import { sessionsOn } from "../sport.js";
 import { marketArt, mealArt, nightArt, sportArt, taskArt } from "./art.js";
 import { bar, card, row } from "./cards.js";
@@ -11,7 +11,7 @@ import { taskRow } from "./tasks.js";
 
 function hero(items, now) {
   const item = spotlight(items, now);
-  if (!item) return h("section", { className: "hero" }, nightArt(), h("div", {}, h("p", { className: "when" }, items.length ? "C'est tout pour aujourd'hui" : "Journée libre"), h("h2", {}, items.length ? "Profite de ta soirée" : "Rien de prévu")));
+  if (!item) return h("section", { className: "hero" }, nightArt(), h("div", {}, h("p", { className: "when" }, items.length ? "C'est tout pour aujourd'hui" : "Journée libre"), h("h2", {}, items.length ? `Profite de ta ${now < EVENING ? "journée" : "soirée"}` : "Rien de prévu")));
   const done = progress(item, now);
   return h("section", { className: "hero" }, item.art(), h("div", {},
     h("p", { className: "when" }, timing(item, now)), h("h2", {}, item.title), h("p", {}, [item.label, item.sub].filter(Boolean).join(" · ")), done > 0 && bar(done),

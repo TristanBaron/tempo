@@ -14,3 +14,6 @@ test("jamais sous le minimum", () => assert.equal(change(w(70, 70.7, 71.4), { ..
 test("moins de 14 jours de données", () => assert.equal(change(w(70, 70), s, T), 0));
 test("données anciennes ignorées", () => assert.equal(change(w(70, 70, 70), s, "2027-03-01"), 0));
 test("repart de zéro après un ajustement", () => assert.equal(change(w(70, 70, 70), { ...s, kcalChangedAt: "2027-01-10" }, T), 0));
+test("perte de poids : dite comme telle", () => {
+  const r = suggestKcal(w(71, 70.5, 70), s, T); assert.equal(r.change, 200); assert.match(r.reason, /-0,5 kg par semaine, tu perds du poids/); assert.doesNotMatch(r.reason, /lent/);
+});

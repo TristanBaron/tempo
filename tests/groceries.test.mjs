@@ -23,3 +23,7 @@ test("mots de liaison ignorés, mais « sans gluten » reste distinct", () => {
   assert.equal(groceryList([m(i("Lait de coco", 1)), m(i("lait coco", 1)), m(i("Avocat", 1)), m(i("Avocats mûrs", 1))])[0].items.length, 2);
   assert.equal(groceryList([m(i("Pain", 1)), m(i("Pain sans gluten", 1))])[0].items.length, 2);
 });
+test("pâté et pâtes : deux produits, au singulier comme au pluriel", () => {
+  const list = groceryList([m(i("Pâtes", 200, "g"), i("Pâte", 100, "g"), i("Pâté", 50, "g"), i("pâtés", 30, "g"), i("Pâte brisée", 1))])[0].items;
+  assert.deepEqual(list.map(x => [x.name, x.qty]).sort((a, b) => b[1] - a[1]), [["Pâtes", 300], ["Pâté", 80], ["Pâte brisée", 1]]); assert.equal(new Set(list.map(x => x.key)).size, 3);
+});

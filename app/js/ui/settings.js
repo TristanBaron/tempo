@@ -7,7 +7,7 @@ import { waitingText } from "./status.js";
 const n = v => v.toLocaleString("fr-FR");
 const number = (name, label, value, min, max) => ({ name, label, value, type: "number", min, max, required: true });
 
-const edit = (actions, s = {}) => openForm("Critères des repas", [
+const edit = (state, actions, s) => openForm("Critères des repas", [
   { name: "criteria", label: "Mes critères", type: "textarea", value: s.criteria, required: true },
   number("kcalMin", "Minimum par jour, en kcal", s.kcalMin, 1500, 6000), number("kcalTarget", "Cible par jour, en kcal", s.kcalTarget, 1500, 6000),
   number("kcalCrous", "Déjeuner au CROUS, en kcal", s.kcalCrous, 0, 2000), number("proteinTarget", "Protéines par jour, en grammes", s.proteinTarget, 30, 300),
@@ -17,7 +17,10 @@ const edit = (actions, s = {}) => openForm("Critères des repas", [
   { name: "equipment", label: "Matériel, séparé par des virgules", value: s.equipment?.join(", "), required: true },
 ], v => {
   if (v.kcalTarget < v.kcalMin) { toast("La cible doit être au moins égale au minimum."); return false; }
-  return actions.save(st => st.merge("settings/meals", { ...v, equipment: v.equipment.split(",").map(x => x.trim()).filter(Boolean) }));
+  if (v.budgetMax < v.budgetMin) { toast("Le budget maximum doit être au moins égal au minimum."); return false; }
+  // Nouvelle cible : les pesées d'avant ne disent rien sur elle.
+  const changed = v.kcalTarget !== s.kcalTarget && { kcalChangedAt: state.today };
+  return actions.save(st => st.merge("settings/meals", { ...v, ...changed, equipment: v.equipment.split(",").map(x => x.trim()).filter(Boolean) }));
 });
 
 const weigh = (state, actions) => openForm("Noter mon poids", [
@@ -47,7 +50,7 @@ export function render(root, state, actions) {
   const facts = s && [["Calories par jour", `${n(s.kcalMin)} minimum, ${n(s.kcalTarget)} visées`], ["Protéines par jour", `${s.proteinTarget} g`], ["CROUS", `${s.kcalCrous} kcal`],
     ["Gluten ou lactose", `${s.toleranceMax} plats par semaine`], ["Cuisine", `${s.minutesWeekday} min, ${s.minutesWeekend} le week-end`], ["Budget", `${s.budgetMin} à ${s.budgetMax} €`]];
   root.replaceChildren(h("div", { className: "lists" },
-    h("section", {}, h("div", { className: "head" }, h("h2", {}, "Critères des repas"), button(s ? "Modifier" : "Renseigner", () => edit(actions, s))),
+    h("section", {}, h("div", { className: "head" }, h("h2", {}, "Critères des repas"), button(s ? "Modifier" : "Renseigner", () => edit(state, actions, s ?? {}))),
       s ? h("div", { className: "panel pad" }, h("dl", { className: "facts" }, facts.map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v)))), h("p", { className: "pre" }, s.criteria), h("p", { className: "note" }, `Matériel : ${s.equipment.join(", ")}. Les changements s'appliquent aux prochains menus.`))
         : empty("Aucun critère enregistré.")),
     h("div", {},

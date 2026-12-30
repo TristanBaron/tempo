@@ -1,6 +1,8 @@
 // Filet de sécurité : repère le gluten et le lactose dans les noms d'ingrédients, même si l'étiquette du plat les oublie.
 // Dans le doute, le produit est signalé : « pain au maïs » contient souvent du blé, « pain de sarrasin » non.
 export const plain = text => text.toLowerCase().replace(/œ/g, "oe").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+// « pâté » et « pâte » ne diffèrent que par l'accent, que plain retire.
+export const splitPate = name => name.normalize("NFC").replace(/p[âa]té(s?)(?!\p{L})/giu, "terrine$1");
 const words = (list, flags) => new RegExp(`\\b(${list})\\b`, flags);
 
 const PASTA = "pates?|spaghettis?|macaronis?|tagliatelles?|penne|fusillis?|farfalles?|coquillettes?|linguines?|fettuccines?|rigatonis?|cannellonis?|tortellinis?|nouilles?|vermicelles?|lasagnes?|sobas?|farines?";
@@ -28,8 +30,8 @@ const NO_LACTOSE = [
 const left = (name, safe) => safe.reduce((text, re) => text.replace(re, "plante"), name);
 
 export function detect(names) {
-  // « pâté » et « pâte » ne diffèrent que par l'accent. Le blé noir est du sarrasin.
-  const list = names.map(n => plain(n.normalize("NFC").replace(/p[âa]tés?/gi, "terrine")).replace(/\bble noir\b/g, "sarrasin"));
+  // Le blé noir est du sarrasin.
+  const list = names.map(n => plain(splitPate(n)).replace(/\bble noir\b/g, "sarrasin"));
   if (list.some(n => !/\bsans gluten\b/.test(n) && GLUTEN.test(left(n, NO_GLUTEN)))) return "gluten";
   return list.some(n => !/\bsans (lactose|lait)\b/.test(n) && LACTOSE.test(left(n, NO_LACTOSE))) ? "lactose" : "aucune";
 }

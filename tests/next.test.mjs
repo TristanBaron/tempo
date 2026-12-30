@@ -19,3 +19,8 @@ test("avancement", () => {
 test("un cours passe avant un repas prévu au même moment", () => {
   assert.equal(spotlight([{ title: "Anglais", time: "07:00", end: "09:00", kind: "cours" }, { title: "Shake", time: "07:30", end: "08:15", kind: "repas" }], "08:00").title, "Anglais");
 });
+test("journée entière : montrée en journée quand rien d'autre n'est prévu", () => {
+  const day = { title: "Projet", time: "", end: "", kind: "cours" }, early = { title: "Footing", time: "06:00", end: "07:00" };
+  assert.equal(spotlight([day], "08:00").title, "Projet"); assert.equal(timing(day, "08:00"), "Toute la journée"); assert.equal(spotlight([day, early], "08:00").title, "Projet");
+  assert.equal(spotlight([day, ...items], "08:55").title, "Cours"); assert.equal(spotlight([day, early], "18:00"), null);
+});
