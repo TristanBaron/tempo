@@ -19,6 +19,15 @@ test("journée entière, titre absent, fin absente", () => {
   assert.deepEqual([day.allDay, day.title, at(day.start)], [true, "Cours", "2027-01-04T23:00:00.000Z"]);
   assert.deepEqual([bare.allDay, at(bare.end)], [false, "2027-01-04T09:15:00.000Z"]);
 });
+test("durée à la place de la fin", () => {
+  const minutes = d => { const [e] = parseIcs(ics(`BEGIN:VEVENT\r\nUID:d\r\nDTSTART:20270104T081500Z\r\nDURATION:${d}\r\nEND:VEVENT\r\n`)); return (e.end - e.start) / 6e4; };
+  assert.deepEqual(["PT3H", "PT1H30M", "PT45M", "+PT90M", "P1DT2H", "P1W", "PT5400S"].map(minutes), [180, 90, 45, 90, 1560, 10080, 90]);
+  for (const bad of ["secret", "P", "PT", "-PT1H"]) assert.throws(() => minutes(bad), { message: "Calendrier illisible : durée inconnue." });
+});
+test("journées entières : fin juste, même au changement d'heure", () => {
+  const days = (start, more) => { const [e] = parseIcs(ics(`BEGIN:VEVENT\r\nUID:j\r\nDTSTART;VALUE=DATE:${start}\r\n${more}END:VEVENT\r\n`)); return at(e.end); };
+  assert.deepEqual([days("20271031", ""), days("20270327", "DURATION:P3D\r\n"), days("20270105", "DTEND;VALUE=DATE:20270109\r\n")], ["2027-10-31T23:00:00.000Z", "2027-03-29T22:00:00.000Z", "2027-01-08T23:00:00.000Z"]);
+});
 test("identifiant répété : deux cours distincts", () => assert.deepEqual(parseIcs(ics(A, A)).map(e => e.uid), ["a", "a#2"]));
 test("rappel imbriqué ignoré, cours annulé retiré", () => {
   const alarm = "SUMMARY:CM - Réseaux\r\nDESCRIPTION:Vraie\r\nBEGIN:VALARM\r\nDESCRIPTION:Rappel\r\nRRULE:FREQ=DAILY\r\nEND:VALARM\r\nLOCATION:B1";

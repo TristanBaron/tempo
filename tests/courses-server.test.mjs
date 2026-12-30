@@ -86,3 +86,26 @@ test("téléchargement : code, délai, taille, serveur absent", async t => {
   server.closeAllConnections(); server.close(); await once(server, "close");
   await assert.rejects(fetchCalendar(base + "/ok"), { message: "Calendrier injoignable." });
 });
+const seen = w => w.db.list("courses").flatMap(d => d.courses.map(c => `${d.id} ${c.date} ${c.start}-${c.end}`));
+test("journées entières à la suite : chaque jour affiché, dans la bonne semaine", async t => {
+  const w = world(t, ics(vevent("p", ";VALUE=DATE:20270108", ";VALUE=DATE:20270112"))); await w.courses.read();
+  assert.deepEqual(seen(w), ["2027-01-04 2027-01-08 -", "2027-01-04 2027-01-09 -", "2027-01-04 2027-01-10 -", "2027-01-11 2027-01-11 -"]);
+  const ids = w.db.list("courses").flatMap(d => d.courses.map(c => c.id)); assert.equal(new Set(ids).size, 4); assert.equal(ids[0], "p");
+});
+test("événement commencé avant aujourd'hui : visible les jours restants", async t => {
+  const w = world(t, ics(vevent("s", ";VALUE=DATE:20261101", ";VALUE=DATE:20270109"))); await w.courses.read();
+  assert.deepEqual(w.db.list("courses").flatMap(d => d.courses.map(c => c.date)).filter(d => d >= "2027-01-06"), ["2027-01-06", "2027-01-07", "2027-01-08"]);
+});
+test("cours sur plusieurs jours ou après minuit : partagé par jour", async t => {
+  const w = world(t, ics(vevent("n", ":20270106T210000Z", ":20270107T000000Z"), vevent("m", ":20270111T080000Z", ":20270113T160000Z"), vevent("z", ":20270114T210000Z", ":20270114T230000Z"))); await w.courses.read();
+  assert.deepEqual(seen(w).map(x => x.slice(11)), ["2027-01-06 22:00-23:59", "2027-01-07 00:00-01:00", "2027-01-11 09:00-23:59", "2027-01-12 -", "2027-01-13 00:00-17:00", "2027-01-14 22:00-23:59"]);
+});
+test("journée entière au changement d'heure : un seul jour ; événement sans fin raisonnable : limité", async t => {
+  const w = world(t, ics("BEGIN:VEVENT\r\nUID:h\r\nDTSTART;VALUE=DATE:20270328\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:k\r\nDTSTART;VALUE=DATE:20271031\r\nEND:VEVENT\r\n", vevent("m", ";VALUE=DATE:20270107", ";VALUE=DATE:20270107"))); await w.courses.read();
+  assert.deepEqual(seen(w).map(x => x.slice(11)), ["2027-01-07 -", "2027-03-28 -", "2027-10-31 -"]);
+  const big = world(t, ics(vevent("x", ";VALUE=DATE:00010101", ";VALUE=DATE:99990101"))), begun = Date.now(); await big.courses.read();
+  assert.equal(seen(big).length, 28 + 500); assert.ok(Date.now() - begun < 3000);
+});
+test("durée à la place de la fin : bonne heure de fin", async t => {
+  const w = world(t, ics("BEGIN:VEVENT\r\nUID:d\r\nDTSTART:20270107T080000Z\r\nDURATION:PT3H\r\nEND:VEVENT\r\n")); await w.courses.read(); assert.deepEqual(seen(w), ["2027-01-04 2027-01-07 09:00-12:00"]);
+});

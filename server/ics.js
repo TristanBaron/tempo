@@ -1,7 +1,7 @@
 // Lecture d'un calendrier iCal. Au moindre doute, une erreur : mieux vaut garder les anciens cours qu'en perdre.
-import { parisParts } from "../app/js/dates.js";
+import { addDays, parisParts } from "../app/js/dates.js";
 
-const HOUR = 36e5, DAY = 864e5;
+const MINUTE = 6e4, HOUR = 60 * MINUTE;
 const PROPERTY = /^([A-Z][A-Z0-9-]*)((?:;(?:"[^"]*"|[^":])*)?):(.*)$/;
 
 export function parseIcs(text) {
@@ -34,12 +34,26 @@ function toEvent(raw) {
   if (!raw.UID || !raw.DTSTART) throw new Error("Calendrier illisible : cours sans identifiant ou sans date.");
   const text = key => (raw[key] ?? "").replace(/\\([nN,;\\])/g, (_, c) => (c.toLowerCase() === "n" ? "\n" : c)).trim();
   const start = parseTime(raw.DTSTART), allDay = !raw.DTSTART.includes("T");
+  const end = raw.DTEND ? parseTime(raw.DTEND) : after(start, raw.DURATION ? parseDuration(raw.DURATION) : { days: allDay ? 1 : 0, ms: allDay ? 0 : HOUR });
   return {
-    uid: raw.UID, start, end: raw.DTEND ? parseTime(raw.DTEND) : start + (allDay ? DAY : HOUR), allDay,
+    uid: raw.UID, start, end, allDay,
     title: text("SUMMARY") || "Cours", location: text("LOCATION"),
     // La date d'export change à chaque lecture.
     description: text("DESCRIPTION").replace(/\(Export[^)]*\)/gi, "").trim(),
   };
+}
+
+function parseDuration(value) {
+  const m = value.match(/^\+?P(?=.)(?:(\d+)W)?(?:(\d+)D)?(?:T(?=.)(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/);
+  if (!m) throw new Error("Calendrier illisible : durée inconnue.");
+  const [w, d, h, min, s] = m.slice(1).map(x => Number(x ?? 0));
+  return { days: w * 7 + d, ms: h * HOUR + min * MINUTE + s * 1000 };
+}
+// Un jour garde la même heure de Paris, même s'il dure 23 ou 25 heures.
+function after(start, { days, ms }) {
+  if (!days) return start + ms;
+  const { date, time } = parisParts(new Date(start));
+  return parseTime(`${addDays(date, days)}T${time}00`.replace(/[-:]/g, "")) + ms;
 }
 
 // Sans Z final, l'heure est celle de Paris.

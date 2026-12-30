@@ -1,6 +1,6 @@
 // Lit l'emploi du temps et range les cours par semaine. Une lecture ratée ne supprime jamais rien.
 import { parseCourse } from "../app/js/courses.js";
-import { addDays, mondayOf, todayParis } from "../app/js/dates.js";
+import { addDays, mondayOf, parisParts, todayParis } from "../app/js/dates.js";
 import { parseIcs } from "./ics.js";
 
 const HORIZON = 500, PAST = 28; // jours suivis, et jours passés consultables dans l'app
@@ -36,10 +36,17 @@ function checkLink(link) {
 function parse(text) {
   try { return parseIcs(text); } catch (e) { throw new ReadError(e.message); }
 }
-const toCourse = e => {
-  const time = ms => (e.allDay ? { date: todayParis(new Date(ms)) } : { dateTime: new Date(ms).toISOString() });
-  return parseCourse({ id: e.uid, summary: e.title, location: e.location, description: e.description, start: time(e.start), end: time(e.end) });
-};
+// Un cours par jour : un événement de plusieurs jours apparaît sur chacun, dans la limite des jours suivis.
+function toCourses(e, today) {
+  const from = parisParts(new Date(e.start)), to = parisParts(new Date(Math.max(e.start, e.end)));
+  const end = e.end > e.start ? todayParis(new Date(e.end - 1)) : from.date, first = addDays(today, -PAST), last = addDays(today, HORIZON), out = [];
+  for (let date = from.date < first ? first : from.date; date <= end && date < last; date = addDays(date, 1)) {
+    const start = date === from.date ? from.time : "00:00", stop = date === to.date ? to.time : "";
+    const at = time => (e.allDay || (start === "00:00" && !stop) ? { date } : { dateTime: `${date}T${time}` }); // jour couvert en entier
+    out.push(parseCourse({ id: date === from.date ? e.uid : `${e.uid}@${date}`, summary: e.title, location: e.location, description: e.description, start: at(start), end: at(stop || "23:59") }));
+  }
+  return out;
+}
 const order = c => c.date + c.start + c.id;
 
 // À partir d'aujourd'hui, le calendrier fait foi. Avant, les cours connus restent ; il complète seulement les jours vides.
@@ -56,9 +63,9 @@ export function createCourses({ db, icsUrl, now = () => new Date(), fetchText = 
 
   async function update() {
     try {
-      const received = parse(await fetchText(checkLink(icsUrl))).map(toCourse), docs = db.list("courses");
+      const events = parse(await fetchText(checkLink(icsUrl))), today = todayParis(now()), received = events.flatMap(e => toCourses(e, today)), docs = db.list("courses");
       const weeks = new Map(docs.map(d => [d.id, []]));
-      for (const c of merge(docs.flatMap(d => d.courses), received, todayParis(now()))) {
+      for (const c of merge(docs.flatMap(d => d.courses), received, today)) {
         const monday = mondayOf(c.date);
         if (!weeks.has(monday)) weeks.set(monday, []);
         weeks.get(monday).push(c);
