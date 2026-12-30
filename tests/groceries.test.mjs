@@ -1,0 +1,20 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { groceryList, formatQty } from "../app/js/groceries.js";
+const m = (...ingredients) => ({ ingredients });
+const i = (name, qty, unit = "pièce", aisle = "Fruits et légumes") => ({ name, qty, unit, aisle });
+
+test("additionne les variantes d'un même nom", () => {
+  const [a] = groceryList([m(i("Banane", 2)), m(i("bananes", 3))]);
+  assert.equal(a.items.length, 1); assert.equal(a.items[0].qty, 5);
+});
+test("unités séparées, rayons dans l'ordre", () => {
+  const l = groceryList([m(i("Riz", 200, "g", "Épicerie"), i("Pomme", 1), i("Pommes", 150, "g"))]);
+  assert.deepEqual(l.map(a => [a.aisle, a.items.length]), [["Fruits et légumes", 2], ["Épicerie", 1]]);
+});
+test("un même produit classé dans deux rayons reste sur une ligne", () =>
+  assert.equal(groceryList([m(i("Œufs", 2, "pièce", "Œufs et frais")), m(i("oeuf", 1, "pièce", "Autres"))]).length, 1));
+test("clé utilisable comme nom de champ", () => assert.match(groceryList([m(i("Crème de soja (20 cl)", 1))])[0].items[0].key, /^[a-z0-9-]+$/));
+test("quantités lisibles", () => {
+  assert.deepEqual([formatQty(1500, "g"), formatQty(250, "ml"), formatQty(1000, "ml"), formatQty(0.5, "pièce")], ["1,5 kg", "250 ml", "1 l", "0,5"]);
+});
