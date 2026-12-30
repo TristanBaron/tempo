@@ -1,7 +1,7 @@
 import { generateWeek, replaceMeal, watchCourses } from "./claude.js";
 import { addDays, capital, daysBetween, formatDay, mondayOf, todayParis } from "./dates.js";
 import { mealId, readMeals, swapMeals } from "./meals.js";
-import { openStore } from "./store.js";
+import { openStore } from "./artifact-store.js";
 import { empty, toast } from "./ui/dom.js";
 import { icon } from "./ui/icons.js";
 import * as meals from "./ui/meals.js";
