@@ -1,8 +1,8 @@
 # App TrueNAS : Apps > Discover Apps > ⋮ > Install via YAML, nom « tempo ».
-# Remplace COMPTE (en minuscules), POOL, ADRESSE_DE_TON_TEMPO et la clé dans TrueNAS, jamais dans ce fichier.
+# Remplace POOL, ADRESSE_DE_TON_TEMPO et la clé dans TrueNAS, jamais dans ce fichier.
 services:
   tempo:
-    image: ghcr.io/COMPTE/tempo:nas
+    image: ghcr.io/tristanbaron/tempo:nas
     user: "568:568"
     restart: unless-stopped
     init: true

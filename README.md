@@ -1,49 +1,72 @@
 # Tempo
 
-App personnelle : cours, repas, sport et tâches. Cette branche prépare la version hébergée sur un NAS.
+**Cours, repas, sport et tâches d'une semaine d'étudiant, réunis dans une seule app à héberger chez soi.**
 
-- `app/` : la page (HTML, CSS, modules JavaScript, sans compilation)
-- `server/` : le serveur Node, sans dépendance
-- `Dockerfile` et `.github/workflows/image.yml` : à chaque envoi sur `main` ou `nas`, GitHub lance les tests puis publie l'image
-- `deploy/truenas.yaml` : l'app TrueNAS
-- `google/Code.gs` : script Google Apps Script de la première version, qui recopie l'iCal dans l'agenda « Cours »
-- `prompts/menus.md` : consigne de la tâche du vendredi
-- `tests/` : `npm install`, `npx playwright install chromium webkit`, puis `npm test`
+![Accueil de Tempo : le cours en cours, la journée, les tâches et les repas à venir](docs/images/accueil.png)
 
-Le vrai lien iCal, les clés et l'adresse du NAS ne vont jamais dans ce dépôt.
+*Captures réalisées avec des données fictives.*
 
-## Installer sur TrueNAS
+## Fonctions
 
-Remplace `COMPTE` par ton nom GitHub **en minuscules**, même s'il contient des majuscules : Docker les refuse. L'automatisation fait déjà cette conversion de son côté.
+- **Accueil** : ce qui se passe maintenant, le reste de la journée et les tâches à faire.
+- **Semaine** : un calendrier par jour, sur 5 jours, le week-end ou 7 jours. Les repas se placent autour des cours et du sport.
+- **Repas** : menus de la semaine, recettes, calories, favoris et échanges entre jours. Les plats contenant du gluten ou du lactose sont signalés.
+- **Courses** : liste calculée depuis les recettes, classée par rayon, à cocher.
+- **Sport** : séances types à placer dans la semaine, répétables, avec une alerte si elles chevauchent un cours.
+- **Tâches** : ajout rapide, date facultative, retards mis en avant.
 
-1. Sur GitHub, onglet Actions, attends que « Image » soit au vert. L'image privée `ghcr.io/COMPTE/tempo` est alors publiée avec deux étiquettes : le nom de la branche et le numéro de fabrication.
+![Vue Semaine : cours, séance de sport et repas sur sept jours](docs/images/semaine.png)
 
-2. Crée un jeton pour que le NAS puisse la lire : Settings > Developer settings > Personal access tokens > Tokens (classic), avec la seule permission `read:packages`. Il donne accès en lecture à tous tes paquets GitHub : garde-le dans ton gestionnaire de mots de passe, et note sa date d'expiration.
+L'interface est en français et pensée d'abord pour le téléphone.
 
-3. Dans TrueNAS : Apps > Configuration > Sign-in to a Docker registry > Add Registry.
-   - URI : Other Registry, puis `https://ghcr.io`
-   - Name : `GitHub`
-   - Username : ton nom GitHub
-   - Password : le jeton
+## État du projet
 
-4. Dans le shell de TrueNAS, crée le dossier des données. Remplace `POOL` par le nom de ton pool.
+Tempo est un projet personnel en cours de développement. L'interface existe et fonctionne avec le stockage de sa première version. Le serveur qui permettra de l'héberger soi-même est en construction :
 
-   ```bash
-   sudo mkdir -p /mnt/POOL/tempo/data
-   sudo chown 568:568 /mnt/POOL/tempo/data
-   sudo chmod 700 /mnt/POOL/tempo/data
-   ```
+- [x] Image Docker testée et publiée automatiquement
+- [ ] Connexion, stockage et synchronisation
+- [ ] Installation sur téléphone et utilisation hors ligne
+- [ ] Lecture de l'emploi du temps depuis un lien iCal
+- [ ] Réception de menus préparés par une tâche planifiée
+- [ ] Sauvegardes et restauration
 
-5. Crée la clé des menus et garde-la dans ton gestionnaire de mots de passe.
+**Le conteneur ne sert pas encore l'app** : il répond seulement au contrôle de santé.
 
-   ```bash
-   openssl rand -hex 32
-   ```
+## Technique
 
-6. Apps > Discover Apps > ⋮ > Install via YAML, nom `tempo`. Colle `deploy/truenas.yaml` et remplace les repères.
+- **App** : HTML, CSS et modules JavaScript natifs, sans framework ni compilation.
+- **Serveur** : Node.js, sans dépendance à l'exécution.
+- **Données** : SQLite, dans un dossier conservé hors du conteneur (à venir).
 
-7. Dans nginx, envoie l'adresse de Tempo vers `http://IP_LOCALE_DU_NAS:30095`, en HTTPS. `/api/health` doit répondre `{"ok":true}`.
+| Dossier | Contenu |
+|---|---|
+| `app/` | L'interface |
+| `server/` | Le serveur |
+| `tests/` | Tests de calcul, du serveur et de l'interface |
+| `deploy/` | Exemple d'installation |
+| `google/` | Script de la première version, qui copie un iCal dans Google Agenda |
+| `prompts/` | Consigne utilisée pour composer les menus |
 
-## Mettre à jour
+## Lancer le projet
 
-Dans TrueNAS, modifie l'app `tempo` et remplace l'étiquette à la fin de la ligne `image:` par le numéro affiché dans l'onglet Actions de GitHub, par exemple `ghcr.io/COMPTE/tempo:12` pour « Image #12 ». Pour revenir en arrière, remets le numéro précédent. Les données ne sont pas dans l'image.
+Il faut Node.js 26 ou plus récent.
+
+```bash
+npm install
+npx playwright install chromium
+npm test
+```
+
+Pour démarrer le serveur sur `http://localhost:8080` :
+
+```bash
+node server/main.js
+```
+
+## Héberger Tempo
+
+L'image Docker est `ghcr.io/tristanbaron/tempo`. Le [guide d'installation](docs/installation.md) détaille la mise en place sur TrueNAS, valable dans l'ensemble pour tout serveur avec Docker Compose.
+
+## À savoir
+
+La détection du gluten et du lactose repose sur le nom des ingrédients. C'est une aide, pas une garantie : elle ne remplace ni la lecture des étiquettes, ni un avis médical.
