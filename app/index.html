@@ -35,7 +35,7 @@
 </header>
 <form id="quick" hidden>
   <input id="quick-title" aria-label="Nouvelle tâche" placeholder="Nouvelle tâche" autocomplete="off" enterkeyhint="done">
-  <input id="quick-due" type="date" aria-label="Date, facultative">
+  <input id="quick-due" type="date" min="2000-01-01" max="2099-12-31" aria-label="Date, facultative">
   <button class="primary">Ajouter</button>
 </form>
 <main id="screen"><p class="empty">Chargement…</p></main>

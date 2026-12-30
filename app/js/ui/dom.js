@@ -1,3 +1,4 @@
+import { isDate } from "../dates.js";
 import { icon } from "./icons.js";
 
 // Petites briques d'affichage. Les textes passent toujours par des nœuds texte, jamais par du HTML.
@@ -37,8 +38,17 @@ export function toast(message) {
   timer = setTimeout(() => (el.textContent = ""), 6000);
 }
 
+// Sans limite, une année à 5 chiffres est acceptée. Les mêmes sont dans index.html.
+const DATES = { min: "2000-01-01", max: "2099-12-31" };
+// Contrôle refait ici : tous les navigateurs ne le font pas. Une date vide est acceptée.
+export function checkDate(value) {
+  const ok = !value || (isDate(value) && value >= DATES.min && value <= DATES.max);
+  if (!ok) toast("Vérifie la date saisie.");
+  return ok;
+}
 // Champs : {name, label, type, value, required, options, min, max}. onSubmit reçoit les valeurs ; true ferme la fenêtre.
 export function openForm(title, fields, onSubmit) {
+  fields = fields.map(f => (f.type === "date" ? { ...DATES, ...f } : f));
   const inputs = {};
   const rows = fields.map(f => {
     const id = "f-" + f.name;
@@ -55,7 +65,7 @@ export function openForm(title, fields, onSubmit) {
   const token = openDialog(h("h2", {}, title), h("form", {
     onsubmit: async e => {
       e.preventDefault();
-      if (save.disabled) return;
+      if (save.disabled || !fields.every(f => f.type !== "date" || checkDate(inputs[f.name].value))) return;
       save.disabled = true;
       const values = Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.type === "checkbox" ? i.checked : i.type === "number" ? i.valueAsNumber : i.value.trim()]));
       if (await onSubmit(values)) closeIf(token);

@@ -1,23 +1,12 @@
-import { addDays, isWeekend, weekDays } from "./dates.js";
+import { detect, plain } from "./allergens.js";
+import { addDays, isDate, isWeekend, weekDays } from "./dates.js";
+
+export { plain };
 
 export const SLOTS = ["matin", "midi", "collation", "soir"];
 export const UNITS = ["g", "ml", "pièce"];
 export const AISLES = ["Fruits et légumes", "Viandes et poissons", "Œufs et frais", "Épicerie", "Boissons végétales", "Surgelés", "Autres"];
 const TOLERANCES = ["aucune", "gluten", "lactose"];
-// Filet de sécurité : repère le gluten et le lactose dans les noms d'ingrédients, même si l'étiquette du plat les oublie.
-const GLUTEN = /\b(ble|semoule|couscous|boulgour|orge|seigle|epeautre|kamut|seitan|pates?|spaghettis?|macaronis?|tagliatelles?|penne|nouilles?|vermicelles?|gnocchis?|ravioles?|raviolis?|lasagnes?|pain|baguette|brioche|biscuits?|crackers?|farine|chapelure|panure|tortillas?|wraps?|sauce soja|flocons? d avoine|muesli|granola|bieres?)\b/;
-const GLUTEN_FREE = /\b(sans gluten|riz|sarrasin|mais|polenta|pois chiches?|lentilles?|chataignes?|manioc|quinoa|millet|soba|pates? de (curry|sesame|dattes?|fruits?|tomates?|piment))\b/;
-const LACTOSE = /\b(lait|beurre|cremes?|yaourts?|yogourts?|skyr|fromages?|petits? suisses?|ricotta|mascarpone|mozzarella|feta|burrata|parmesan|emmental|gruyere|comte|cheddar|camembert|brie|chevre|raclette|reblochon|babeurre|kefir|whey|lactoserum|ghee)\b/;
-const LACTOSE_FREE = /\b(sans (lactose|lait)|soja|coco|amandes?|avoine|riz|noisettes?|cajou|cacahuetes?|arachides?|sesame|marrons?|vegeta(l|le|ux|les)|vegan)\b/;
-export const plain = text => text.toLowerCase().replace(/œ/g, "oe").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
-const detected = ingredients => {
-  const names = ingredients.map(i => plain(i.name));
-  if (names.some(n => GLUTEN.test(n) && !GLUTEN_FREE.test(n))) return "gluten";
-  return names.some(n => LACTOSE.test(n) && !LACTOSE_FREE.test(n)) ? "lactose" : "aucune";
-};
-
-const DATE = /^\d{4}-\d\d-\d\d$/;
-
 export const mealId = m => `${m.date}_${m.slot}`;
 export const expectedSlots = date => (isWeekend(date) ? SLOTS : SLOTS.filter(s => s !== "midi"));
 
@@ -26,7 +15,7 @@ export function validateMeal(raw) {
   if (!raw || typeof raw !== "object") fail("format");
   const text = v => typeof v === "string" && v.trim() !== "";
   const amount = v => typeof v === "number" && Number.isFinite(v) && v > 0;
-  if (!DATE.test(raw.date)) fail("date");
+  if (!isDate(raw.date)) fail("date");
   if (!SLOTS.includes(raw.slot)) fail("moment du repas");
   if (!text(raw.title)) fail("titre");
   for (const k of ["minutes", "kcal", "protein"]) if (!amount(raw[k])) fail(k);
@@ -40,7 +29,7 @@ export function validateMeal(raw) {
   });
   return {
     date: raw.date, slot: raw.slot, title: raw.title.trim(), minutes: raw.minutes, kcal: raw.kcal, protein: raw.protein,
-    tolerance: raw.tolerance === "aucune" ? detected(ingredients) : raw.tolerance, ingredients, steps: raw.steps.map(s => s.trim()),
+    tolerance: raw.tolerance === "aucune" ? detect(ingredients.map(i => i.name)) : raw.tolerance, ingredients, steps: raw.steps.map(s => s.trim()),
     ...(batch && { batchOf: raw.batchOf }), ...(raw.favorite === true && { favorite: true }),
   };
 }
@@ -101,4 +90,9 @@ export function swapMeals(meals, a, b) {
     changed.push(next);
   }
   return changed;
+}
+// Le même échange, en modifications à enregistrer ensemble. Vers un jour sans plat, l'ancienne place est libérée.
+export function swapItems(meals, a, b) {
+  const changed = swapMeals(meals, a, b), kept = changed.some(m => mealId(m) === a);
+  return [...changed.map(({ id, ...data }) => ({ type: "put", path: "meals/" + mealId(data), data })), ...(kept ? [] : [{ type: "remove", path: "meals/" + a }])];
 }

@@ -298,6 +298,22 @@ test("actualiser les cours : erreur du serveur signalée", { hash: "#reglages" }
 test("actualiser les cours sans réseau : expliqué", { hash: "#reglages" }, async ({ page, main, btn, ctx }) => {
   await see(main, "Cours lus à 07:55"); await ctx.setOffline(true); await btn("Actualiser", main).click(); await see(message(page), "Il faut du réseau pour actualiser les cours."); await see(main, "Cours lus à 07:55");
 });
+test("date illisible déjà enregistrée : l'écran s'affiche et la tâche se corrige", { hash: "#taches", db: { "tasks/a": { title: "Vieille erreur", due: "20270-01-05", done: false, createdAt: 1 }, "tasks/b": { title: "Autre tâche", due: null, done: false, createdAt: 2 } } }, async ({ main, dialog, btn, data }) => {
+  await see(main, "Autre tâche"); await btn("Modifier « Vieille erreur »", main).click(); await dialog.getByLabel("Date, facultative").fill("2027-01-06"); await btn("Enregistrer", dialog).click();
+  await until(async () => (await data())["tasks/a"].due === "2027-01-06", "date corrigée"); await see(main, "6 janv.");
+});
+test("année mal tapée : refusée partout où une date se saisit", { hash: "#taches", db: { ...w1, "tasks/b": { title: "Autre tâche", due: null, done: false, createdAt: 2 } } }, async ({ page, main, dialog, btn, data }) => {
+  const wrong = input => input.evaluate(e => { e.value = "20270-01-05"; }), rows = async type => Object.entries(await data()).filter(([p]) => p.startsWith(type)).map(([, d]) => [d.title, d.due]);
+  await see(main, "Autre tâche"); await page.getByLabel("Nouvelle tâche").fill("Mal datée"); await wrong(page.locator("#quick-due")); await btn("Ajouter").click(); assert.equal(await page.getByLabel("Nouvelle tâche").inputValue(), "Mal datée");
+  await btn("Modifier « Autre tâche »", main).click(); await wrong(dialog.getByLabel("Date, facultative")); await btn("Enregistrer", dialog).click(); await btn("Annuler", dialog).click();
+  assert.deepEqual(await rows("tasks/"), [["Autre tâche", null]]);
+  await page.evaluate(() => (location.hash = "sport")); await btn("Planifier", main).click(); await wrong(dialog.getByLabel("Jour")); await btn("Enregistrer", dialog).click(); await btn("Annuler", dialog).click(); assert.deepEqual(await rows("sessions/"), []);
+});
+test("repas déplacé vers un jour vide : un seul plat, des courses justes", { hash: "#repas", db: { "settings/meals": settings, ...weekDocs([meal("2027-01-05", "soir")]) } }, async ({ page, main, dialog, btn, data }) => {
+  await btn(/soir2027-01-05/, main).click(); await dialog.getByLabel("Déplacer vers").selectOption("2027-01-07"); await dialog.waitFor({ state: "detached" });
+  assert.deepEqual(Object.keys(await data()).filter(p => p.startsWith("meals/")), ["meals/2027-01-07_soir"]);
+  assert.equal(await main.locator("button.card").count(), 1); await page.evaluate(() => (location.hash = "courses")); await see(main, "100 g");
+});
 test("aucune trace de la génération dans l'app", { hash: "#repas", db: { "settings/meals": settings } }, async ({ page, main }) => {
   await see(main, /Pas encore de menus/); assert.equal(await page.getByRole("button", { name: /Générer|Compléter|Changer ce plat/ }).count(), 0);
 });

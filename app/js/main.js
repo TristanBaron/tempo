@@ -1,8 +1,8 @@
 import { addDays, capital, daysBetween, formatDay, mondayOf, todayParis } from "./dates.js";
-import { mealId, readMeals, swapMeals } from "./meals.js";
+import { mealId, readMeals, swapItems } from "./meals.js";
 import { memoryLocal, openLocal } from "./local.js";
 import { httpSend, openStore } from "./store.js";
-import { button, closeDialog, empty, toast } from "./ui/dom.js";
+import { button, checkDate, closeDialog, empty, toast } from "./ui/dom.js";
 import { icon } from "./ui/icons.js";
 import { endSession, loginScreen, openLogin } from "./ui/login.js";
 import * as meals from "./ui/meals.js";
@@ -83,15 +83,13 @@ const actions = {
       return false;
     }
   },
-  // Plusieurs repas dans un seul lot : tous enregistrés, ou aucun.
-  saveMeals: list => actions.save(s => s.batch(list.map(({ id, ...data }) => ({ type: "put", path: "meals/" + mealId(data), data })))),
   async swap(meal, to) {
-    let changed;
+    let items;
     try {
       if (!same(meal, current(mealId(meal)))) throw new Error("Ce plat a changé sur un autre appareil. Rouvre-le pour le déplacer.");
-      changed = swapMeals(state.meals, mealId(meal), to);
+      items = swapItems(state.meals, mealId(meal), to);
     } catch (e) { toast(e.message); return false; }
-    return actions.saveMeals(changed);
+    return actions.save(s => s.batch(items)); // tout est enregistré, ou rien
   },
   // Change la vue du calendrier ou le jour choisi (0 = lundi).
   show({ view = state.view, weekday = state.weekday }) {
@@ -173,7 +171,7 @@ $("now").onclick = () => { state.weekday = weekdayNow(); go(mondayOf(state.today
 $("quick").onsubmit = async e => {
   e.preventDefault();
   const title = $("quick-title"), due = $("quick-due"), text = title.value.trim();
-  if (!text) return;
+  if (!text || !checkDate(due.value)) return;
   const task = { title: text, due: due.value || null, done: false, createdAt: Date.now() };
   title.value = "";
   if (await actions.save(s => s.create("tasks", task))) due.value = "";

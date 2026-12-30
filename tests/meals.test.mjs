@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { expectedSlots, validateMeal, validateWeek, swapMeals, mealId, readMeals } from "../app/js/meals.js";
+import { expectedSlots, validateMeal, validateWeek, swapItems, swapMeals, mealId, readMeals } from "../app/js/meals.js";
 
 import { settings, meal, week } from "./fixtures.mjs";
 const M = "2027-01-04";
@@ -64,4 +64,25 @@ test("jours consécutifs à cheval sur deux semaines", () => {
   assert.match(validateWeek([...w, meal("2027-01-03", "soir", { tolerance: "gluten" })], settings, M).join(), /suite/);
   const end = at(week(), "2027-01-10", "soir", { tolerance: "lactose" });
   assert.match(validateWeek([...end, meal("2027-01-11", "soir", { tolerance: "gluten" })], settings, M).join(), /suite/);
+});
+const label = name => validateMeal(meal(M, "soir", { ingredients: [{ name, qty: 1, unit: "g", aisle: "Autres" }] })).tolerance;
+const labels = (expected, names) => { for (const name of names) assert.equal(label(name), expected, name); };
+test("gluten reconnu dans les pains, pâtes et plats courants", () => labels("gluten", ["Pita", "Naan", "Buns", "Bun à burger", "Pain burger", "Pain au maïs", "Pain aux lentilles", "Pizza", "Pâte à pizza", "Croûtons", "Ramen", "Udon", "Nouilles ramen",
+  "Feuilles de filo", "Feuilles de brick", "Pâte feuilletée", "Galette de blé et maïs", "Farine de riz et de blé", "Pâté en croûte", "Fusilli", "Coquillettes", "Cannellonis", "Pâtes complètes", "Bagel", "Focaccia", "Croissant", "Biscottes", "Crêpes", "Poisson pané", "Petit épeautre", "Farine complète", "Gnocchis de pomme de terre", "Pancakes", "Muffins", "Cornflakes", "Surimi", "Nouilles soba"]));
+test("lactose reconnu même à côté d'un produit végétal", () => labels("lactose", ["Riz au lait", "Yaourt à la coco", "Yaourt aux amandes", "Yaourt coco", "Chocolat au lait et noisettes", "Chocolat blanc", "Glace vanille", "Crème glacée", "Crème fraîche et lait de coco", "Beurre noisette",
+  "Lait de vache et boisson soja", "Gouda", "Roquefort", "Gorgonzola", "Pecorino", "Béchamel", "Chantilly", "Faisselle", "Lait demi-écrémé", "Fromage blanc", "Skyr", "Pesto", "Tzatziki", "Panna cotta", "Cancoillotte"]));
+test("produits sans gluten ni lactose laissés tranquilles", () => labels("aucune", ["Farine de coco", "Farine d'amande", "Farine de pois chiche", "Farine de blé noir", "Pâté de campagne", "Pâté", "Pâte de miso", "Pâte d'arachide", "Pâtes de lentilles corail", "Pâtes lentilles corail", "Pâtes de riz complet", "Soba de sarrasin", "Pancakes de sarrasin", "Pain de sarrasin", "Pizza sans gluten",
+  "Tortillas de maïs", "Galettes de riz", "Vermicelles de riz", "Crêpes de sarrasin", "Pain de mie sans gluten", "Semoule de maïs", "Couscous de maïs", "Lait d'avoine", "Lait de coco", "Lait coco", "Crème d'avoine", "Crème de marrons", "Crème de coco", "Beurre d'amande", "Beurre de noisettes",
+  "Yaourt au soja", "Yaourt soja vanille", "Yaourt au lait de coco", "Yaourt végétal", "Fromage végétal", "Chocolat au lait d'amande", "Haricots beurre", "Sucre glace", "Glaçons", "Noix de Saint-Jacques", "Riz", "Panais", "Laitue", "Lait sans lactose", "Fécule de maïs", "Chocolat noir"]));
+test("repas déplacé vers un jour sans plat : l'ancien est retiré, ses restes suivent", () => {
+  const twin = "2027-01-08_soir", w = at(week(), "2027-01-08", "soir", { batchOf: `${M}_soir`, ingredients: [] }).filter(m => mealId(m) !== "2027-01-06_soir");
+  const items = swapItems(w, `${M}_soir`, "2027-01-06_soir");
+  assert.deepEqual(items.map(i => [i.type, i.path]).sort(), [["put", "meals/2027-01-06_soir"], ["put", "meals/" + twin], ["remove", `meals/${M}_soir`]]);
+  assert.equal(items.find(i => i.path.endsWith(twin)).data.batchOf, "2027-01-06_soir");
+  assert.throws(() => swapItems(w, `${M}_soir`, "2027-01-09_soir"), /restes/);
+});
+test("deux repas échangés : rien n'est retiré", () => assert.deepEqual(swapItems(week(), `${M}_soir`, "2027-01-06_soir").map(i => i.type), ["put", "put"]));
+test("repas à une date impossible : illisible, sans bloquer les autres", () => {
+  const { meals, invalid } = readMeals([meal(M, "soir"), ...["2027-99-99", "2027-02-30", "20270-01-05"].map(d => meal(d, "soir"))]);
+  assert.deepEqual([meals.length, invalid], [1, 3]);
 });
