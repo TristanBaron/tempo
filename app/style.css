@@ -19,7 +19,6 @@ textarea{width:100%;min-height:220px;line-height:1.5}
 .danger{color:var(--bad)}
 header{background:var(--beet);color:var(--on-beet);padding:calc(18px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 20px max(16px,env(safe-area-inset-left));display:grid;grid-template-columns:1fr auto;gap:12px 16px;align-items:center}
 h1{font-size:clamp(28px,8vw,42px);line-height:1.05;font-weight:800;letter-spacing:-.02em}
-h1::first-letter{text-transform:uppercase}
 #gear{color:inherit;min-height:44px;display:flex;align-items:center;text-decoration:underline;text-underline-offset:4px}
 #weeknav{grid-column:1/-1;display:flex;gap:8px}
 #weeknav button{background:transparent;border-color:#ffffff66;color:inherit}
@@ -27,12 +26,10 @@ h1::first-letter{text-transform:uppercase}
 main,#quick{max-width:1180px;margin:0 auto;padding:20px 16px}
 #quick{display:grid;grid-template-columns:1fr auto;gap:8px;padding-bottom:0}
 #quick-title{grid-column:1/-1}
-section+section{margin-top:32px}.days section+section{margin:0}
+section+section{margin-top:32px}.days section+section{margin:0}.duo>section+div{margin-top:32px}
 h2{font-size:21px;line-height:1.2;font-weight:700;margin-bottom:8px}
-h2::first-letter,h3::first-letter{text-transform:uppercase}
 .head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 16px;margin-bottom:8px}.head h2{margin:0}
 .empty,.note{color:var(--soft)}
-.alert{color:var(--bad);font-weight:500}
 .row{display:grid;grid-template-columns:54px 1fr;gap:12px;padding:12px 0;border-top:1px solid var(--line);align-items:start}
 .row>time{font-weight:700;font-variant-numeric:tabular-nums;line-height:1.4}
 .row time small{display:block;font-size:14px;font-weight:400;color:var(--soft)}
@@ -77,6 +74,8 @@ dialog ol{padding-inline-start:22px}dialog li+li{margin-top:6px}
 .field{display:grid;gap:4px;margin-bottom:14px}.field label{font-weight:500}
 .field.inline{display:flex;align-items:center;gap:10px}.field input[type=checkbox]{width:24px;height:24px;min-height:0;accent-color:var(--beet)}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.alert,.row p.alert,.item p.alert,.check button.alert{color:var(--bad);font-weight:500}
+.note{margin-top:12px}.note+.days,.alert+.days{margin-top:20px}
 #toast{position:fixed;inset:auto 16px calc(80px + env(safe-area-inset-bottom));margin:auto;width:fit-content;max-width:480px;background:var(--ink);color:var(--bg);border-radius:12px;padding:12px 18px;z-index:3}
 #toast:empty{display:none}
 @media(min-width:900px){
@@ -85,7 +84,7 @@ dialog ol{padding-inline-start:22px}dialog li+li{margin-top:6px}
   nav a{place-items:center start;min-height:48px;font-size:17px;padding:0 14px;border:0;border-radius:10px}
   nav a[aria-current]{background:var(--beet);color:var(--on-beet)}
   header{padding-inline:32px;padding-block:26px}main,#quick{padding-inline:32px;margin:0;max-width:1300px}
-  .duo{display:grid;grid-template-columns:3fr 2fr;gap:48px}.duo section+section{margin:0}
+  .duo{display:grid;grid-template-columns:3fr 2fr;gap:48px}.duo>section+section,.duo>section+div{margin:0}
   .days{grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:36px 28px}
   #quick{grid-template-columns:1fr auto auto}#quick-title{grid-column:auto}
 }

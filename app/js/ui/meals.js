@@ -1,4 +1,4 @@
-import { addDays, formatDay, isWeekend, mondayOf, weekDays } from "../dates.js";
+import { addDays, capital, formatDay, isWeekend, mondayOf, weekDays } from "../dates.js";
 import { formatQty, groceryList } from "../groceries.js";
 import { expectedSlots, mealId, SLOTS, validateWeek } from "../meals.js";
 import { button, closeDialog, empty, h, openDialog } from "./dom.js";
@@ -46,7 +46,7 @@ function menus(state, actions, week) {
     h("div", { className: "days" }, weekDays(state.monday).map(date => {
       const meals = week.filter(m => m.date === date).sort((a, b) => SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot));
       const total = meals.reduce((n, m) => n + m.kcal, isWeekend(date) ? 0 : state.settings?.kcalCrous ?? 0);
-      return h("section", { className: "day" + (date === state.today ? " today" : "") }, h("h2", {}, formatDay(date), h("small", {}, `${total.toLocaleString("fr-FR")} kcal`)),
+      return h("section", { className: "day" + (date === state.today ? " today" : "") }, h("h2", {}, capital(formatDay(date)), h("small", {}, `${total.toLocaleString("fr-FR")} kcal`)),
         meals.map(m => h("div", { className: "item repas" }, h("span", { className: "kind" }, NAMES[m.slot] + (m.favorite ? ", favori" : "")),
           h("div", {}, button(m.title, () => openRecipe(state, actions, m), { className: "link" })),
           h("p", {}, `${m.minutes} min · ${m.kcal.toLocaleString("fr-FR")} kcal${m.tolerance === "aucune" ? "" : ` · un peu de ${m.tolerance}`}${m.batchOf ? " · déjà cuisiné" : ""}`))),

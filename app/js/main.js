@@ -1,5 +1,5 @@
 import { generateWeek, replaceMeal, watchCourses } from "./claude.js";
-import { addDays, formatDay, mondayOf, todayParis } from "./dates.js";
+import { addDays, capital, formatDay, mondayOf, todayParis } from "./dates.js";
 import { mealId, swapMeals } from "./meals.js";
 import { openStore } from "./store.js";
 import { empty, toast } from "./ui/dom.js";
@@ -24,7 +24,7 @@ let store, mcp, sample, problem = null;
 
 function render() {
   const { tab, monday } = state, root = $("screen");
-  $("title").textContent = tab === "aujourdhui" ? formatDay(state.today) : tab === "taches" ? "Tâches" : tab === "reglages" ? "Réglages"
+  $("title").textContent = tab === "aujourdhui" ? capital(formatDay(state.today)) : tab === "taches" ? "Tâches" : tab === "reglages" ? "Réglages"
     : `${formatDay(monday, { day: "numeric", month: monday.slice(0, 7) === addDays(monday, 6).slice(0, 7) ? undefined : "short" })} au ${formatDay(addDays(monday, 6), { day: "numeric", month: "long" })}`;
   $("weeknav").hidden = !weekly.includes(tab);
   $("prev").disabled = monday <= addDays(mondayOf(state.today), -HISTORY);

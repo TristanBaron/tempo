@@ -24,3 +24,4 @@ export const todayParis = (now = new Date()) => parisParts(now).date;
 
 export const formatDay = (date, options = { weekday: "long", day: "numeric", month: "long" }) =>
   new Intl.DateTimeFormat("fr-FR", { ...options, timeZone: "UTC" }).format(utc(date));
+export const capital = text => text[0].toUpperCase() + text.slice(1);
