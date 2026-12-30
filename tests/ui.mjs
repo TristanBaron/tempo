@@ -99,7 +99,7 @@ test("agenda en erreur : le reste fonctionne", { db: { "tasks/a": { title: "Doss
   await see(main, "Dossier"); await see(main, /cours/i);
 });
 test("semaine : navigation et contenu", { hash: "#semaine", db: { ...weekDocs(), "settings/meals": settings }, pages: [[event("a")]] }, async ({ main, btn }) => {
-  await see(main, "Anglais"); await see(main, "soir2027-01-04"); await btn("Semaine suivante").click(); await see(main, /11.*17 janvier/);
+  await see(main, "Anglais"); await see(main, "soir2027-01-04"); await btn("Semaine suivante").click(); await see(main.page().locator("h1"), /11 au 17 janvier/);
 });
 test("recette consultable", { hash: "#repas", db: { ...weekDocs(), "settings/meals": settings } }, async ({ main, dialog, btn }) => {
   await btn(/soir2027-01-05/, main).click(); for (const t of ["Riz", "100 g", "Cuire.", /1.050 kcal/, /40 g de protéines/]) await see(dialog, t);
@@ -191,7 +191,7 @@ test("plat changé sur le PC pendant la réponse de Claude", { hash: "#repas", d
   await page.evaluate(m => __test.set("meals/2027-01-05_soir", m), meal("2027-01-05", "soir", { title: "Plat du PC" })); await see(status(page), /autre appareil/); assert.equal((await data())["meals/2027-01-05_soir"].title, "Plat du PC");
 });
 test("la réponse de Claude ne ferme pas une autre fenêtre", { hash: "#repas", db: db0 }, async ({ page, main, dialog, btn }) => {
-  await btn(/soir2027-01-05/, main).click(); await page.evaluate(() => (__test.delay = 500)); await push(page, lentils); await btn("Changer ce plat", dialog).click(); await btn("Fermer", dialog).click();
+  await btn(/soir2027-01-05/, main).click(); await page.evaluate(() => (__test.delay = 1500)); await push(page, lentils); await btn("Changer ce plat", dialog).click(); await btn("Fermer", dialog).click();
   await btn(/soir2027-01-07/, main).click(); await btn("Changer ce plat", dialog).click(); await see(status(page), /déjà/); await see(status(page), /Dahl/); await see(dialog, "soir2027-01-07");
 });
 test("repas illisible : la journée s'affiche quand même", { db: { ...db0, "meals/2027-01-05_soir": { date: "2027-01-05", slot: "soir", title: "Cassé" }, "tasks/a": { title: "Dossier", due: "2027-01-05", done: false, createdAt: 1 } } }, async ({ page, main }) => {
@@ -206,10 +206,22 @@ test("série déplacée : fin et annulations conservées", { hash: "#sport", db:
   await btn("Haut du corps, mercredi 13 janvier", main).waitFor(); const made = Object.entries(await data()).find(([k]) => k.startsWith("sessions/id"))[1];
   assert.deepEqual([made.until, made.skippedDates], ["2027-02-03", ["2027-01-20"]]);
 });
-const full = { ...weekDocs(week().map(m => ({ ...m, title: "Curry de pois chiches, patates douces et riz basmati au lait de coco" }))), "settings/meals": settings, ...w1, ...s1(),
+const real = JSON.parse(await readFile(new URL("./menus.json", import.meta.url)));
+const full = { ...weekDocs(real), "settings/meals": settings, ...w1, ...s1(),
   "tasks/a": { title: "Rendre le compte rendu de programmation C sur Moodle", due: "2027-01-05", done: false, createdAt: 1 }, "tasks/b": { title: "Laver le linge", due: null, done: false, createdAt: 2 } };
 await mkdir("tests/captures", { recursive: true });
-for (const [width, scheme] of [[360, "light"], [390, "light"], [390, "dark"], [1280, "light"], [1280, "dark"]])
+test("accueil : cours en cours mis en avant avec son avancement", { db: db0, pages: [[event("a", { start: { dateTime: "2027-01-05T06:00:00Z" }, end: { dateTime: "2027-01-05T08:00:00Z" } })]] }, async ({ page, main }) => {
+  const hero = main.locator(".hero"); await see(hero, "Anglais"); await see(hero, /En cours jusqu'à 09:00/);
+  assert.equal(await main.getByRole("progressbar").first().getAttribute("aria-valuenow"), "50");
+});
+test("défilement d'une rangée conservé quand les données changent", { db: db0 }, async ({ page, main }) => {
+  const row = main.locator("[data-row=journee]"); await see(main, "soir2027-01-05"); await row.evaluate(e => e.scrollTo({ left: 200, behavior: "instant" })); const before = await row.evaluate(e => e.scrollLeft); assert.ok(before > 100);
+  await page.evaluate(() => __test.set("tasks/z", { title: "Nouvelle", due: "2027-01-05", done: false, createdAt: 2 })); await see(main, "Nouvelle"); assert.equal(await row.evaluate(e => e.scrollLeft), before);
+});
+test("chaque plat a son illustration", { hash: "#repas", db: db0 }, async ({ main }) => {
+  await see(main, "soir2027-01-05"); const cards = await main.locator("button.card").count(); assert.equal(cards, 23); assert.equal(await main.locator("button.card svg.art").count(), 23);
+});
+for (const [width, scheme] of [[360, "light"], [390, "dark"], [768, "dark"], [1280, "light"], [1920, "dark"]])
   test(`mise en page ${width} ${scheme}`, { width, db: full, pages: [[event("a"), event("b", { summary: "CM - GI2 INFO Programmation C et Système", start: { dateTime: "2027-01-05T07:00:00Z" }, end: { dateTime: "2027-01-05T08:00:00Z" } })]] }, async ({ page, main }) => {
     await page.emulateMedia({ colorScheme: scheme });
     for (const h of ["aujourdhui", "semaine", "repas", "courses", "sport", "taches", "reglages"]) {

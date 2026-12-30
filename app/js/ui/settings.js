@@ -32,15 +32,15 @@ export function render(root, state, actions) {
   const advice = s && suggestKcal(weights, s, state.today);
   const facts = s && [["Calories par jour", `${n(s.kcalMin)} minimum, ${n(s.kcalTarget)} visées`], ["Protéines par jour", `${s.proteinTarget} g`], ["CROUS", `${s.kcalCrous} kcal`],
     ["Gluten ou lactose", `${s.toleranceMax} plats par semaine`], ["Cuisine", `${s.minutesWeekday} min, ${s.minutesWeekend} le week-end`], ["Budget", `${s.budgetMin} à ${s.budgetMax} €`]];
-  root.replaceChildren(h("div", { className: "duo" },
+  root.replaceChildren(h("div", { className: "lists" },
     h("section", {}, h("div", { className: "head" }, h("h2", {}, "Critères des repas"), button(s ? "Modifier" : "Renseigner", () => edit(actions, s))),
-      s ? [h("dl", { className: "facts box" }, facts.map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v)))), h("p", { className: "pre" }, s.criteria), h("p", { className: "note" }, `Matériel : ${s.equipment.join(", ")}. Les changements s'appliquent aux prochains menus.`)]
+      s ? h("div", { className: "panel pad" }, h("dl", { className: "facts" }, facts.map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v)))), h("p", { className: "pre" }, s.criteria), h("p", { className: "note" }, `Matériel : ${s.equipment.join(", ")}. Les changements s'appliquent aux prochains menus.`))
         : empty("Aucun critère enregistré.")),
     h("div", {},
       h("section", {}, h("div", { className: "head" }, h("h2", {}, "Mon poids"), button("Noter mon poids", () => weigh(state, actions))),
-        advice && h("p", {}, advice.reason),
+        h("div", { className: "panel pad" }, advice && h("p", {}, advice.reason),
         advice?.change ? button(`Passer à ${n(s.kcalTarget + advice.change)}, soit ${advice.change > 0 ? "+" : "−"}200 kcal par jour`,
           () => actions.save(st => st.patch("settings/meals", { kcalTarget: s.kcalTarget + advice.change, kcalChangedAt: state.today })), { className: "primary" }) : null,
-        weights.slice(0, 8).map(w => h("div", { className: "ing" }, h("span", {}, formatDay(w.date)), h("strong", {}, `${n(w.kg)} kg`)))),
-      h("section", {}, h("div", { className: "head" }, h("h2", {}, "Mes cours"), button("Actualiser", actions.refreshCourses)), coursesNotice(state, mondayOf(state.today))))));
+        weights.slice(0, 8).map(w => h("div", { className: "ing" }, h("span", {}, formatDay(w.date)), h("strong", {}, `${n(w.kg)} kg`))))),
+      h("section", { style: "margin-top:26px" }, h("div", { className: "head" }, h("h2", {}, "Mes cours"), button("Actualiser", actions.refreshCourses)), coursesNotice(state, mondayOf(state.today))))));
 }

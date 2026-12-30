@@ -1,3 +1,5 @@
+import { icon } from "./icons.js";
+
 // Petites briques d'affichage. Les textes passent toujours par des nœuds texte, jamais par du HTML.
 export function h(tag, props = {}, ...children) {
   const el = document.createElement(tag);
@@ -23,6 +25,9 @@ export function openDialog(...content) {
   return (shown = {});
 }
 dialog.addEventListener("click", e => { if (e.target === dialog) closeDialog(); });
+
+// En-tête illustré d'une fenêtre, avec son bouton de fermeture.
+export const cover = (art, title) => h("div", { className: "cover" }, art, h("h2", {}, title), h("button", { type: "button", className: "round shut", "aria-label": "Fermer", onclick: closeDialog }, icon("close")));
 
 let timer;
 export function toast(message) {

@@ -3,6 +3,7 @@ import { addDays, capital, formatDay, mondayOf, todayParis } from "./dates.js";
 import { mealId, readMeals, swapMeals } from "./meals.js";
 import { openStore } from "./store.js";
 import { empty, toast } from "./ui/dom.js";
+import { icon } from "./ui/icons.js";
 import * as meals from "./ui/meals.js";
 import * as settings from "./ui/settings.js";
 import * as sport from "./ui/sport.js";
@@ -20,12 +21,15 @@ const state = {
   tasks: [], workouts: [], sessions: [], docs: [], meals: [], invalidMeals: 0, favorites: [], settings: null, weights: [], groceries: [], courses: {},
 };
 const waiting = new Set(["tasks", "workouts", "sessions", "meals", "settings"]);
-let store, mcp, sample, problem = null;
+let store, mcp, sample, shownTab, problem = null;
+
+for (const el of document.querySelectorAll("[data-icon]")) el.prepend(icon(el.dataset.icon));
 
 function render() {
   const { tab, monday } = state, root = $("screen");
   $("title").textContent = tab === "aujourdhui" ? capital(formatDay(state.today)) : tab === "taches" ? "Tâches" : tab === "reglages" ? "Réglages"
     : `${formatDay(monday, { day: "numeric", month: monday.slice(0, 7) === addDays(monday, 6).slice(0, 7) ? undefined : "short" })} au ${formatDay(addDays(monday, 6), { day: "numeric", month: "long" })}`;
+  document.body.classList.toggle("weekly", weekly.includes(tab));
   $("weeknav").hidden = !weekly.includes(tab);
   $("prev").disabled = monday <= addDays(mondayOf(state.today), -HISTORY);
   $("quick").hidden = tab !== "taches" || !store;
@@ -35,7 +39,10 @@ function render() {
   if (problem) return root.replaceChildren(empty(problem));
   if (waiting.size) return root.replaceChildren(empty("Chargement…"));
   const focused = root.contains(document.activeElement) ? document.activeElement.id : "";
+  const places = tab === shownTab ? [...root.querySelectorAll("[data-row]")].map(e => [e.dataset.row, e.scrollLeft]) : [];
+  shownTab = tab;
   screens[tab].render(root, state, actions);
+  for (const [row, left] of places) if (left) root.querySelector(`[data-row="${row}"]`)?.scrollTo({ left, behavior: "instant" });
   if (focused) $(focused)?.focus({ preventScroll: true });
 }
 
@@ -156,7 +163,10 @@ addEventListener("hashchange", route);
 
 setInterval(() => {
   const date = todayParis();
-  if (date === state.today) return;
+  if (date === state.today) {
+    if (state.tab === "aujourdhui" && !document.hidden) render(); // avancement du moment
+    return;
+  }
   const wasCurrent = state.monday === mondayOf(state.today);
   state.today = date;
   if (wasCurrent) state.monday = mondayOf(date);

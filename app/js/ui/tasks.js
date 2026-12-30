@@ -26,6 +26,6 @@ export function render(root, state, actions) {
     ["À venir", open.filter(t => t.due > today)], ["Sans date", open.filter(t => !t.due)],
     ["Faites", tasks.filter(t => t.done).sort((a, b) => b.createdAt - a.createdAt).slice(0, 20)],
   ].filter(([, list]) => list.length);
-  root.replaceChildren(...(groups.length ? groups.map(([name, list]) => h("section", {}, h("h2", {}, name), list.map(t => taskRow(state, actions, t))))
+  root.replaceChildren(...(groups.length ? [h("div", { className: "lists" }, groups.map(([name, list]) => h("section", {}, h("div", { className: "head" }, h("h2", {}, name)), h("div", { className: "panel" }, list.map(t => taskRow(state, actions, t))))))]
     : [empty("Aucune tâche. Ajoute la première juste au-dessus.")]));
 }

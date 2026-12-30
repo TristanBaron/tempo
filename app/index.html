@@ -3,19 +3,27 @@
 <head>
 <meta charset="utf-8">
 <title>Tempo</title>
-<meta name="claude:search" content="Un organiseur personnel de la semaine : cours, repas avec recettes et liste de courses, séances de sport et tâches. On y consulte sa journée, on coche ses tâches et ses achats, on change un plat. Aussi appelé planning, agenda, emploi du temps ou menu de la semaine.">
+<meta name="claude:search" content="Un organiseur personnel de la semaine : cours, repas avec recettes et liste de courses, séances de sport et tâches. Interface sombre à la manière d'un service de streaming, avec de grandes cartes illustrées qui défilent. Aussi appelé planning, agenda, emploi du temps ou menu de la semaine.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap">
+<meta name="theme-color" content="#101010">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<nav aria-label="Écrans">
+  <a href="#aujourdhui" data-icon="home"><span>Accueil</span></a>
+  <a href="#semaine" data-icon="week"><span>Semaine</span></a>
+  <a href="#repas" data-icon="meals"><span>Repas</span></a>
+  <a href="#sport" data-icon="sport"><span>Sport</span></a>
+  <a href="#taches" data-icon="tasks"><span>Tâches</span></a>
+</nav>
 <header>
   <h1 id="title">Tempo</h1>
-  <a id="gear" href="#reglages">Réglages</a>
+  <a id="gear" class="round" href="#reglages" data-icon="gear" aria-label="Réglages"></a>
   <div id="weeknav" hidden>
-    <button type="button" id="prev" aria-label="Semaine précédente">‹</button>
+    <button type="button" id="prev" class="round" data-icon="left" aria-label="Semaine précédente"></button>
     <button type="button" id="now">Cette semaine</button>
-    <button type="button" id="next" aria-label="Semaine suivante">›</button>
+    <button type="button" id="next" class="round" data-icon="right" aria-label="Semaine suivante"></button>
   </div>
 </header>
 <form id="quick" hidden>
@@ -24,13 +32,6 @@
   <button class="primary">Ajouter</button>
 </form>
 <main id="screen"><p class="empty">Chargement…</p></main>
-<nav aria-label="Écrans">
-  <a href="#aujourdhui">Aujourd'hui</a>
-  <a href="#semaine">Semaine</a>
-  <a href="#repas">Repas</a>
-  <a href="#sport">Sport</a>
-  <a href="#taches">Tâches</a>
-</nav>
 <dialog id="dialog"></dialog>
 <div id="toast" role="status"></div>
 <script type="module" src="js/main.js"></script>
