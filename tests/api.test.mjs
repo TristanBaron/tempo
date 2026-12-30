@@ -91,6 +91,27 @@ test("types des futurs fichiers, version liée au contenu, fichiers cachés igno
   writeFileSync(join(dir, "inconnu.xyz"), "x");
   assert.throws(() => loadFiles(dir), /inconnu\.xyz/);
 });
+test("installation hors ligne : version et liste des fichiers", async t => {
+  const { call } = await start(t), { files, version } = loadFiles(APP), sw = await (await call("/sw.js")).text();
+  assert.ok(sw.includes(version)); assert.doesNotMatch(sw, /__[A-Z]+__/);
+  const list = JSON.parse(sw.match(/FILES = (\[.*?\]);/)[1]);
+  assert.deepEqual(list.filter(f => !files.has(f)), []);
+  for (const f of ["/", "/js/main.js", "/style.css", "/manifest.webmanifest"]) assert.ok(list.includes(f), f);
+  for (const f of ["/sw.js", "/index.html"]) assert.ok(!list.includes(f), f);
+  assert.equal((await call("/style.css")).headers.get("x-tempo-version"), version);
+  assert.equal((await call("/sw.js")).headers.get("cache-control"), "no-cache");
+});
+test("manifeste, icônes et police", async t => {
+  const { call } = await start(t), manifest = await (await call("/manifest.webmanifest")).json(), page = await (await call("/")).text();
+  assert.deepEqual([manifest.name, manifest.display, manifest.start_url, manifest.background_color, manifest.theme_color], ["Tempo", "standalone", "/", "#101010", "#101010"]);
+  const size = async url => { const b = Buffer.from(await (await call(url)).arrayBuffer()); assert.equal(b.toString("latin1", 1, 4), "PNG", url); return [b.readUInt32BE(16) + "x" + b.readUInt32BE(20), b[25]]; };
+  for (const icon of manifest.icons) assert.equal((await size(icon.src))[0], icon.sizes);
+  assert.deepEqual(manifest.icons.map(i => [i.sizes, i.purpose ?? "any"]), [["192x192", "any"], ["512x512", "any"], ["512x512", "maskable"]]);
+  assert.equal((await size(page.match(/rel="apple-touch-icon" href="([^"]+)"/)[1]))[0], "180x180");
+  assert.match(page, /rel="manifest"/);
+  assert.match(await (await call("/fonts/OFL.txt")).text(), /SIL OPEN FONT LICENSE/);
+  assert.doesNotMatch(page + await (await call("/style.css")).text(), /https?:\/\//);
+});
 test("aucun fichier hors de l'app", async t => {
   const { rawGet } = await start(t);
   for (const path of ["/../server/main.js", "/..%2fpackage.json", "/%2e%2e/package.json", "/js/../../package.json", "/..\\package.json", "/.git/config", "/server/main.js", "/js", "/js/", "//", "/index.html/", "/%00", "/constructor", "/api/constructor"])

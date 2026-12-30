@@ -7,6 +7,7 @@ export { plural as waitingText };
 // tried : une première synchronisation a déjà répondu ou échoué.
 export function statusText({ state, pending, lastSync }, tried) {
   if (!tried) return "Synchronisation…";
+  if (state === "saving") return "Enregistrement…";
   if (state === "ok") return pending ? "Envoi…" : `À jour, ${parisParts(lastSync).time}`;
   return (state === "login" ? "Reconnecte-toi" : "Hors ligne") + (pending ? `, ${plural(pending)}` : "");
 }

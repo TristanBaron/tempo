@@ -17,23 +17,32 @@ function* walk(dir, url = "/") {
   }
 }
 
+const entry = (body, type) => ({ body, type, etag: `"${digest(body)}"` });
+
 // files : adresse exacte -> fichier. Seules ces adresses existent, un chemin inventé ne mène nulle part.
 export function loadFiles(dir) {
   const files = new Map();
   for (const [url, path] of walk(dir)) {
     const type = TYPES[extname(path)];
     if (!type) throw new Error(`Type de fichier non prévu : ${url}`);
-    const body = readFileSync(path);
-    files.set(url, { body, type, etag: `"${digest(body)}"` });
+    files.set(url, entry(readFileSync(path), type));
   }
   const version = digest([...files].map(([url, f]) => url + f.etag).join("\n"));
   if (files.has("/index.html")) files.set("/", files.get("/index.html"));
+  // sw.js reçoit la version et la liste de ce qu'il doit garder pour ouvrir l'app sans réseau.
+  const sw = files.get("/sw.js");
+  if (sw) {
+    const kept = [...files.keys()].filter(url => url !== "/sw.js" && url !== "/index.html" && !url.endsWith(".txt"));
+    files.set("/sw.js", entry(Buffer.from(sw.body.toString().replace("__VERSION__", version).replace("__FILES__", JSON.stringify(kept))), sw.type));
+  }
+  for (const file of files.values()) file.version = version;
   return { files, version };
 }
 
-export function sendFile(req, res, { body, type, etag }) {
+export function sendFile(req, res, { body, type, etag, version }) {
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("ETag", etag);
+  res.setHeader("X-Tempo-Version", version);
   if (req.headers["if-none-match"] === etag) return res.writeHead(304).end();
   res.writeHead(200, { "Content-Type": type, "Content-Length": body.length }).end(req.method === "HEAD" ? undefined : body);
 }

@@ -21,11 +21,11 @@ L'interface est en français et pensée d'abord pour le téléphone.
 
 ## État du projet
 
-Tempo est un projet personnel en cours de développement. L'app se connecte à son serveur, garde une copie des données sur l'appareil et envoie les modifications au retour du réseau. Il reste à la rendre installable et à remplir les cours et les menus :
+Tempo est un projet personnel en cours de développement. L'app se connecte à son serveur, garde une copie des données sur l'appareil et envoie les modifications au retour du réseau. Il reste à remplir les cours et les menus :
 
 - [x] Image Docker testée et publiée automatiquement
 - [x] Connexion, stockage et synchronisation
-- [ ] Installation sur téléphone et ouverture sans réseau
+- [x] Installation sur téléphone et ouverture sans réseau
 - [ ] Lecture de l'emploi du temps depuis un lien iCal
 - [ ] Réception de menus préparés par une tâche planifiée
 - [ ] Sauvegardes et restauration
@@ -73,3 +73,7 @@ L'image Docker est `ghcr.io/tristanbaron/tempo`. Le [guide d'installation](docs/
 ## À savoir
 
 La détection du gluten et du lactose repose sur le nom des ingrédients. C'est une aide, pas une garantie : elle ne remplace ni la lecture des étiquettes, ni un avis médical.
+
+## Police
+
+[Google Sans](https://github.com/googlefonts/googlesans) est distribuée avec l'app sous licence SIL Open Font License 1.1, reproduite dans [`app/fonts/OFL.txt`](app/fonts/OFL.txt).

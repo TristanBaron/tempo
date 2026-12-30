@@ -8,7 +8,7 @@ import { setPassword } from "../server/auth.js";
 import { openDb } from "../server/db.js";
 import { loadFiles } from "../server/static.js";
 
-const site = loadFiles(fileURLToPath(new URL("../app", import.meta.url)));
+export const site = loadFiles(fileURLToPath(new URL("../app", import.meta.url)));
 
 // password : seulement pour les tests de connexion, son calcul est lent.
 export async function startServer({ docs = {}, now = () => new Date(), password } = {}) {
@@ -17,10 +17,12 @@ export async function startServer({ docs = {}, now = () => new Date(), password 
   const items = Object.entries(docs).map(([path, data]) => ({ type: "put", path, data }));
   if (items.length) db.write(items);
   db.sessions.touch(createHash("sha256").update(token).digest("hex"), now().getTime());
-  let app;
-  const server = http.createServer((q, r) => app(q, r)).listen(0);
+  let app, down = false;
+  const server = http.createServer((q, r) => (down ? q.socket.destroy() : app(q, r))).listen(0);
   await once(server, "listening");
   const url = `http://localhost:${server.address().port}`;
-  app = createApp({ db, site, publicUrl: url, secureCookie: false, now });
-  return { url, db, cookie: { name: "tempo", value: token, url, httpOnly: true, sameSite: "Strict" }, close() { server.closeAllConnections(); server.close(); db.close(); } };
+  // Change les fichiers servis, comme après une mise à jour.
+  const use = files => { app = createApp({ db, site: files, publicUrl: url, secureCookie: false, now }); };
+  use(site);
+  return { url, db, use, stop(value) { down = value; if (value) server.closeAllConnections(); }, cookie: { name: "tempo", value: token, url, httpOnly: true, sameSite: "Strict" }, close() { server.closeAllConnections(); server.close(); db.close(); } };
 }

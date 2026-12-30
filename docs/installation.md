@@ -65,6 +65,15 @@ Ces valeurs se règlent sur le serveur. Elles ne doivent jamais être ajoutées 
 
 Le proxy doit transmettre l'adresse du visiteur dans `X-Forwarded-For`. Sans elle, tous les essais de connexion ratés comptent pour une seule adresse.
 
+## Sur le téléphone
+
+L'adresse doit être en `https` : sans cela, le navigateur refuse l'ouverture hors ligne.
+
+- **iPhone :** ouvrir l'adresse dans Safari, puis Partager > Sur l'écran d'accueil. Ouvrir ensuite Tempo depuis son icône et s'y connecter une fois : l'app installée a sa propre session.
+- **Android :** ouvrir l'adresse dans Chrome, puis menu > Installer l'application.
+
+Après cette première connexion, l'app s'ouvre sans réseau. Une nouvelle version se télécharge en arrière-plan et s'applique une fois l'app fermée puis rouverte.
+
 ## Mise à jour
 
 Chaque image publiée porte un numéro, visible dans l'onglet Actions du dépôt : « Image #12 » donne `ghcr.io/tristanbaron/tempo:12`. Changer ce numéro dans la configuration de l'app installe la version voulue. Remettre l'ancien permet de revenir en arrière. Les données sont conservées.

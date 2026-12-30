@@ -1,4 +1,5 @@
 /* Sombre uniquement, à la manière d'un lecteur multimédia : gris neutres, la couleur vient des illustrations. */
+@font-face{font-family:"Google Sans";src:url(fonts/google-sans-latin.woff2) format("woff2");font-weight:400 700;font-display:swap}
 :root{color-scheme:dark;--bg:#101010;--panel:#1b1b1b;--raise:#292929;--line:#ffffff1a;--ink:#f3f3f3;--soft:#a9a9a9;--white:#fff;--bad:#ff9a8d;
   --gap:clamp(12px,1.8vw,30px);--edge:clamp(16px,5vw,96px);--card:clamp(230px,21.500vw,400px)}
 *{box-sizing:border-box;min-width:0}
@@ -34,7 +35,7 @@ main,#quick{padding:18px var(--edge)}
 
 .hero{position:relative;overflow-x:clip;margin:calc(-1*(110px + env(safe-area-inset-top))) calc(-1*var(--edge)) 30px;min-height:min(500px,68vh);display:flex;align-items:flex-end;padding:180px var(--edge) 6px;isolation:isolate}
 .hero .art{position:absolute;z-index:-2;inset:0 auto auto -20%;width:140%;height:auto;aspect-ratio:16/9;max-height:100%;mask-image:linear-gradient(#000 55%,#0000);-webkit-mask-image:linear-gradient(#000 55%,#0000)}
-.hero::before{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(0deg,var(--bg) 2%,#101010e0 26%,#10101000 72%),linear-gradient(180deg,#101010e6,#101010a6 100px,#10101000 200px)}
+.hero::before{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(0deg,var(--bg) 2%,#101010e0 26%,#10101000 72%),linear-gradient(180deg,#101010e6,#101010a6 calc(100px + env(safe-area-inset-top)),#10101000 calc(200px + env(safe-area-inset-top)))}
 .hero>div{max-width:640px}
 .hero h2{font-size:clamp(30px,8vw,50px);line-height:1.06;font-weight:700;letter-spacing:-.02em;margin:4px 0 8px;overflow-wrap:anywhere;text-wrap:balance}
 .hero p{color:#d6d6d6}.hero .when{font-weight:700;color:#fff}
@@ -86,7 +87,7 @@ section{margin-bottom:34px}
 /* Calendrier vertical : --hour est la hauteur d'une heure, chaque bloc se place en minutes. */
 .calendar{--hour:58px;--scale:42px;--air:3px;margin-bottom:24px}.calendar.single{--hour:76px;--scale:50px;max-width:900px}
 .days,.extras,.grid{display:grid;grid-template-columns:var(--scale) repeat(var(--days),minmax(0,1fr))}
-.days{position:sticky;top:0;z-index:3;background:var(--bg);padding:6px 0 10px}
+.days{position:sticky;top:env(safe-area-inset-top);z-index:3;background:var(--bg);padding:6px 0 10px}
 .days button{display:grid;justify-items:center;padding:4px 0;border-radius:14px;background:none;line-height:1.2;color:var(--soft);font-weight:400;font-size:14px;margin:0 var(--air)}.days b{font-size:20px;color:var(--ink);font-weight:500}
 .days [aria-current]{background:var(--white);color:#444}.days [aria-current] b{color:#111;font-weight:700}
 .extras{padding-bottom:10px}.extras>div{display:grid;gap:4px;align-content:start;padding:0 var(--air)}

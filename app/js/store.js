@@ -40,7 +40,8 @@ export async function openStore(local, { send, onStatus = () => {}, onRefused = 
   let last = Promise.resolve();
   const inTurn = work => (last = last.catch(() => {}).then(work));
 
-  const status = () => ({ state, pending: ops.length, lastSync: meta.lastSync ? new Date(meta.lastSync) : null });
+  // « saving » tant qu'une modification affichée n'est pas encore écrite sur l'appareil.
+  const status = () => ({ state: unsaved.size ? "saving" : state, pending: ops.length, lastSync: meta.lastSync ? new Date(meta.lastSync) : null });
   const apply = op => { for (const [path, doc] of applyOp(p => view.get(p), op)) if (doc) view.set(path, doc); else view.delete(path); };
   let announced = JSON.stringify(status());
   // Une erreur de l'écran ne doit empêcher ni l'enregistrement ni l'envoi.
@@ -68,6 +69,7 @@ export async function openStore(local, { send, onStatus = () => {}, onRefused = 
     unsaved.add(op); ops.push(op); apply(op); notify();
     try { await inTurn(() => local.addOp(op).finally(() => unsaved.delete(op))); }
     catch (e) { ops = ops.filter(o => o !== op); refresh(); throw e; }
+    notify();
     local.tell("changed");
   }
 
@@ -93,7 +95,7 @@ export async function openStore(local, { send, onStatus = () => {}, onRefused = 
   async function run() {
     try { while (await exchange()); }
     catch (e) { state = e.code === "login" ? "login" : "offline"; notify(); }
-    return status();
+    return { ...status(), state };
   }
   // Une demande faite pendant un envoi en lance un autre ensuite : le premier a pu partir trop tôt.
   let running = null, following = null;

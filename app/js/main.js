@@ -43,7 +43,7 @@ function renderStatus() {
   line.hidden = !status || unknown();
   if (line.textContent === text) return;
   const [ask, rest] = text.split(/(?=, )/);
-  line.replaceChildren(...(status?.state === "login" && tried ? [button(ask, () => openLogin(sync)), rest ?? ""] : [text]));
+  line.replaceChildren(...(status?.state === "login" && tried ? [button(ask, () => openLogin(signedIn)), rest ?? ""] : [text]));
 }
 
 function render() {
@@ -62,7 +62,7 @@ function render() {
   }
   if (login) {
     $("title").textContent = "Tempo";
-    if (!$("login")) root.replaceChildren(loginScreen(sync)); // La saisie en cours est gardée.
+    if (!$("login")) root.replaceChildren(loginScreen(signedIn)); // La saisie en cours est gardée.
     return;
   }
   if (unknown()) return root.replaceChildren(empty(tried ? "Impossible de joindre le serveur. Vérifie ton réseau, l'app continue d'essayer." : "Chargement…"));
@@ -128,14 +128,34 @@ function later() {
 }
 const follow = (name, set, options) => store.watch(name, list => { set(list); later(); }, options);
 
+// L'état change à chaque synchronisation : ne redessiner que sa ligne, pour ne pas retirer un bouton sous le doigt.
+function showStatus() {
+  if (unknown()) later(); else renderStatus();
+}
+
 async function sync() {
   if (!store) return;
   const status = await store.sync();
-  if (!tried) { tried = true; render(); }
+  if (!tried) { tried = true; showStatus(); }
   return status;
 }
+// Après une connexion : demande au navigateur de ne pas effacer les données de lui-même.
+async function signedIn() {
+  const status = await sync();
+  if (status.state === "ok") navigator.storage?.persist?.().catch(() => {});
+  return status;
+}
+
+// Ouverture sans réseau. Absent sans https, l'app marche alors seulement en ligne.
+const worker = navigator.serviceWorker?.register("/sw.js", { updateViaCache: "none" }).catch(e => console.warn("Ouverture hors ligne indisponible :", e.name));
+
 addEventListener("online", sync);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) sync(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  sync();
+  // Une app installée reste souvent ouverte des jours : c'est ici qu'elle cherche une nouvelle version.
+  worker?.then(w => w?.update()).catch(() => {});
+});
 
 function go(monday) { state.monday = monday; render(); }
 $("prev").onclick = () => go(addDays(state.monday, -7));
@@ -185,7 +205,7 @@ const local = await openLocal().catch(e => {
 });
 store = await openStore(local, {
   send: httpSend(),
-  onStatus: later,
+  onStatus: showStatus,
   onRefused: () => toast("Modification refusée par le serveur, j'ai remis la version précédente."),
 });
 for (const name of ["tasks", "workouts", "sessions", "weights", "groceries"]) follow(name, list => (state[name] = list));

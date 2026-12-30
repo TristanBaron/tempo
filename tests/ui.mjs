@@ -130,9 +130,9 @@ test("repas échangés", { hash: "#repas", db: { ...weekDocs(), "settings/meals"
 test("quantité augmentée après achat : à racheter", { hash: "#courses", db: { ...weekDocs(), "settings/meals": settings, "groceries/2027-01-04": { checked: { "riz-g": 1000 } } } }, async ({ main }) => {
   await see(main, /déjà 1 kg/); assert.equal(await main.getByRole("checkbox", { name: /Riz/ }).isChecked(), false);
 });
-test("critères modifiés et conservés", { hash: "#reglages", db: { "settings/meals": settings } }, async ({ page, main, dialog, btn }) => {
+test("critères modifiés et conservés", { hash: "#reglages", db: { "settings/meals": settings } }, async ({ page, main, dialog, btn, data }) => {
   await btn("Modifier", main).click(); await dialog.getByLabel("Mes critères").fill("Sans poisson"); await dialog.getByLabel("Minimum par jour").fill("2600"); await btn("Enregistrer", dialog).click();
-  await see(main, "Sans poisson"); await page.reload(); await see(main, "Sans poisson"); await see(main, /2.600/);
+  await see(main, "Sans poisson"); await data(); await page.reload(); await see(main, "Sans poisson"); await see(main, /2.600/);
 });
 test("calories ajustées seulement après accord", { hash: "#reglages", db: { "settings/meals": settings, "weights/2026-12-22": { kg: 70 }, "weights/2027-01-05": { kg: 70 } } }, async ({ main, btn, data }) => {
   await btn(/200 kcal/, main).waitFor(); assert.equal((await data())["settings/meals"].kcalTarget, 3000);
@@ -266,6 +266,12 @@ test("autre appareil : tâche visible en 30 secondes, saisie conservée", { hash
   await until(async () => /À jour/.test(await state.innerText()), "à jour"); await page.getByLabel("Nouvelle tâche").pressSequentially("Ache");
   server.db.write([{ type: "put", path: "tasks/z", data: task("Depuis le PC") }]); await page.clock.runFor(31e3); await see(main, "Depuis le PC");
   assert.equal(await page.getByLabel("Nouvelle tâche").inputValue(), "Ache");
+});
+test("synchronisation sans nouveauté : l'écran n'est pas redessiné sous le doigt", { hash: "#semaine", db: db0 }, async ({ page, main, btn, data, ctx, state, refresh }) => {
+  await data(); const day = await btn(/samedi 9 janvier/, main).boundingBox(); await page.mouse.move(day.x + 9, day.y + 9); await page.mouse.down();
+  await page.evaluate(() => { document.querySelector("main").firstElementChild.dataset.same = "oui"; });
+  await ctx.setOffline(true); await refresh(); await see(state, "Hors ligne"); await ctx.setOffline(false); await refresh(); await see(state, "À jour"); await refresh(); await new Promise(r => setTimeout(r, 150));
+  assert.equal(await main.locator("[data-same]").count(), 1); await page.mouse.up(); await see(main, "soir2027-01-09");
 });
 test("retour au premier plan : synchronisé", { db: {} }, async ({ page, main, server, data }) => {
   await data(); server.db.write([{ type: "put", path: "tasks/z", data: task("Depuis le PC") }]); await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await see(main, "Depuis le PC");

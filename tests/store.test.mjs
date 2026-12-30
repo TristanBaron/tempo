@@ -215,7 +215,17 @@ test("état annoncé seulement quand il change", async t => {
   await store.sync(); await store.sync();
   assert.equal(statuses.length, 1);
   await store.put("tasks/a", { n: 1 });
-  assert.deepEqual(statuses.map(s => s.pending), [0, 1]);
+  assert.deepEqual(statuses.map(s => [s.state, s.pending]), [["ok", 0], ["saving", 1], ["ok", 1]]);
+});
+test("« en attente » annoncé seulement une fois écrit sur l'appareil", async t => {
+  const local = memoryLocal(), { store, statuses, list } = await device(server(t), { local }), add = local.addOp;
+  let release; local.addOp = async op => { await new Promise(ok => (release = ok)); return add(op); };
+  const saved = store.put("tasks/a", { n: 1 });
+  while (!release) await null;
+  assert.equal(list("tasks").length, 1);
+  assert.deepEqual([store.status().state, (await local.load()).ops.length], ["saving", 0]);
+  release(); await saved;
+  assert.deepEqual([statuses.at(-1).state, store.status().pending, (await local.load()).ops.length], ["offline", 1, 1]);
 });
 test("une erreur d'affichage n'empêche ni d'enregistrer ni d'envoyer", async t => {
   const errors = t.mock.method(console, "error", () => {}), db = server(t), { store, local } = await device(db, { onRefused: () => { throw new Error("message"); } });

@@ -7,6 +7,7 @@ const at = new Date("2027-01-05T07:00:00Z"), say = (state, pending, tried = true
 test("ligne d'état", () => {
   assert.equal(say("ok", 0), "À jour, 08:00");
   assert.equal(say("ok", 2), "Envoi…");
+  assert.equal(say("saving", 1), "Enregistrement…");
   assert.equal(say("offline", 0), "Hors ligne");
   assert.equal(say("offline", 1), "Hors ligne, 1 modification en attente");
   assert.equal(say("offline", 3), "Hors ligne, 3 modifications en attente");
