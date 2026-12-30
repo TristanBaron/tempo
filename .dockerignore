@@ -1,0 +1,5 @@
+# Seuls ces fichiers peuvent entrer dans l'image.
+*
+!package.json
+!server
+!app
