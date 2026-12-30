@@ -16,7 +16,8 @@ export function openRecipe(state, actions, m) {
   const change = button("Changer ce plat", async () => {
     if (change.disabled) return;
     change.disabled = true;
-    change.textContent = "Claude cherche…";
+    change.style.minWidth = change.offsetWidth + "px"; // Largeur gardée : sinon les boutons bougent et un double appui touche le voisin.
+    change.textContent = "Recherche…";
     if (await actions.replaceMeal(m)) return closeIf(token);
     change.disabled = false;
     change.textContent = "Changer ce plat";
