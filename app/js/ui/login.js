@@ -1,7 +1,6 @@
 // Connexion, sur tout l'écran à la première visite ou dans une fenêtre si la session a expiré.
+import { post } from "../net.js";
 import { button, closeDialog, closeIf, h, openDialog } from "./dom.js";
-
-const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}), signal: AbortSignal.timeout(20e3) });
 
 // onDone lance la synchronisation et renvoie l'état obtenu.
 function form(onDone, ...more) {

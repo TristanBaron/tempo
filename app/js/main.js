@@ -1,6 +1,7 @@
 import { addDays, capital, daysBetween, formatDay, mondayOf, todayParis } from "./dates.js";
 import { mealId, readMeals, swapItems } from "./meals.js";
 import { memoryLocal, openLocal } from "./local.js";
+import { post } from "./net.js";
 import { httpSend, openStore } from "./store.js";
 import { button, checkDate, closeDialog, empty, toast } from "./ui/dom.js";
 import { icon } from "./ui/icons.js";
@@ -105,7 +106,7 @@ const actions = {
   async refreshCourses() {
     toast("Lecture des cours…");
     let done;
-    try { done = (await fetch("/api/courses", { method: "POST", signal: AbortSignal.timeout(30e3) })).ok; }
+    try { done = (await post("/api/courses", {}, { signal: AbortSignal.timeout(30e3) })).ok; }
     catch { return toast("Il faut du réseau pour actualiser les cours."); }
     const status = await sync();
     toast(!done || status.state !== "ok" ? "Cours non actualisés. Réessaie plus tard." : state.courseStatus?.error ? "" : "Cours actualisés.");

@@ -1,4 +1,5 @@
 // Seul accès aux données : l'écran lit la copie de l'appareil, avec les modifications en attente appliquées dessus.
+import { post } from "./net.js";
 import { applyOp, isObject } from "./ops.js";
 
 const MAX_OPS = 200, MAX_BYTES = 900 * 1024; // Sous les limites du serveur : 200 lots et 1 Mo.
@@ -14,7 +15,7 @@ export const httpSend = ({ fetch = globalThis.fetch, url = "/api/sync", timeout 
   const stop = new AbortController(), end = () => stop.abort();
   let timer = setTimeout(end, timeout);
   try {
-    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: stop.signal });
+    const r = await post(url, body, { signal: stop.signal, fetch });
     if (!r.ok) throw failure(FAILURES[r.status]);
     clearTimeout(timer); timer = setTimeout(end, reading);
     return await r.json();

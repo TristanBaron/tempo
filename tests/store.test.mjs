@@ -160,6 +160,18 @@ test("envoi terminé : aucune minuterie ni connexion laissée derrière", async 
     assert.deepEqual([timers(), signal.aborted], [before, true], String(end));
   }
 });
+test("connexion fermée entre-temps : un nouvel essai aussitôt, un seul, et aucun après une réponse ou une attente trop longue", async () => {
+  const tries = async (...answers) => {
+    const sent = [], fetch = async (url, o) => { sent.push(o.body); return answers.shift()(o.signal); };
+    return [await httpSend({ timeout: 20, fetch })({ ops: [] }).catch(e => e.code), sent];
+  };
+  const cut = () => { throw new TypeError("Load failed"); }, never = signal => new Promise((_, no) => signal.addEventListener("abort", () => no(signal.reason))), once = '{"ops":[]}';
+  assert.deepEqual(await tries(cut, () => Response.json({ fait: 1 })), [{ fait: 1 }, [once, once]]);
+  assert.deepEqual(await tries(cut, () => new Response("", { status: 401 })), ["login", [once, once]]);
+  assert.deepEqual(await tries(cut, cut), ["offline", [once, once]]);
+  assert.deepEqual(await tries(() => new Response("", { status: 502 })), ["offline", [once]]);
+  assert.deepEqual(await tries(never), ["offline", [once]]);
+});
 test("session expirée : file gardée, envoyée après reconnexion même si un envoi était en cours", async t => {
   const db = server(t), { store, net } = await device(db);
   await store.put("tasks/a", { n: 1 });

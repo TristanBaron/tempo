@@ -581,6 +581,14 @@ test("date illisible : enregistrer sans y toucher l'efface", { hash: "#taches", 
   await btn("Enregistrer", dialog).click(); await dialog.waitFor({ state: "detached" });
   await see(main, "Sans date"); assert.equal((await data())["tasks/a"].due, null);
 });
+test("connexions coupées par le serveur : chaque demande repart d'elle-même, sans rien signaler", { hash: "#reglages", login: false, password: PASSWORD, courses: async db => db.write([{ type: "put", path: "status/courses", data: { readAt: NOW, error: null } }]) }, async ({ page, main, btn, state, ctx, refresh }) => {
+  const asked = {}, said = []; await main.getByLabel("Mot de passe").waitFor(); await page.exposeFunction("say", text => { said.push(text); });
+  await ctx.route("**/api/**", r => { const { pathname } = new URL(r.request().url()); asked[pathname] = (asked[pathname] ?? 0) + 1; return asked[pathname] % 2 ? r.abort("connectionreset") : r.continue(); }); // une sur deux
+  await page.evaluate(() => { for (const id of ["status", "toast"]) { const e = document.getElementById(id); new MutationObserver(() => say(e.textContent)).observe(e, { childList: true, characterData: true, subtree: true }); } });
+  await signIn(main, PASSWORD); await see(state, "À jour"); await btn("Actualiser", main).click(); await see(main, "Cours lus à 08:00"); await told(page, "Cours actualisés."); await refresh(); await until(() => asked["/api/sync"] >= 6, "trois synchronisations"); await see(state, "À jour");
+  await btn("Se déconnecter", main).click(); await main.getByLabel("Mot de passe").waitFor();
+  assert.deepEqual([asked["/api/login"], asked["/api/courses"], asked["/api/logout"]], [2, 2, 2]); assert.deepEqual(said.filter(t => /Hors ligne|réseau|injoignable/.test(t)), []);
+});
 test("aucune trace de la génération dans l'app", { hash: "#repas", db: { "settings/meals": settings } }, async ({ page, main }) => {
   await see(main, /Pas encore de menus/); assert.equal(await page.getByRole("button", { name: /Générer|Compléter|Changer ce plat/ }).count(), 0);
 });
