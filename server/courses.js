@@ -48,14 +48,23 @@ function toCourses(e, today) {
   return out;
 }
 const order = c => c.date + c.start + c.id;
+// Reconnaît un cours sans son identifiant : certains calendriers en changent à chaque lecture.
+const key = c => c.date + c.start + c.type + c.subject;
+// Identifiant sans le numéro ajouté aux séances qui le partagent : il se décale dès que l'une d'elles sort du calendrier.
+const uid = c => c.id.replace(/#\d+$/, "");
 
 // Ce qui est à venir suit le calendrier. Les cours passés restent, ceux d'aujourd'hui compris ; il complète seulement les jours vides.
 function merge(known, received, today, time) {
-  const ids = new Set(received.map(c => c.id)), over = known.filter(c => c.date === today && c.end && c.end <= time);
+  const over = known.filter(c => c.date === today && c.end && c.end <= time);
   const filled = new Set(known.map(c => c.date)), first = addDays(today, -PAST), last = addDays(today, HORIZON);
   const next = received.filter(c => c.date >= first && c.date < last && (c.date >= today || !filled.has(c.date)));
   if (!next.some(c => c.date >= today) && known.some(c => c.date >= today && !over.includes(c))) throw new ReadError("Calendrier reçu vide : derniers cours conservés.");
-  return [...known.filter(c => c.date < today), ...over.filter(c => !ids.has(c.id)), ...next].sort((a, b) => (order(a) < order(b) ? -1 : 1));
+  // Un cours nouveau dont l'identifiant est connu a été déplacé : il remplace la dernière séance de cet identifiant sortie du calendrier, donc à venir plutôt que finie.
+  // Une séance finie dont une plus tardive a repris le numéro était sortie dès la lecture précédente : elle reste.
+  const before = new Set(known.map(key)), after = new Set(next.map(key)), latest = new Map(known.map(c => [c.id, c]));
+  const gone = Map.groupBy(known.filter(c => !after.has(key(c)) && latest.get(c.id) === c), uid);
+  const moved = next.filter(c => !before.has(key(c))).map(c => gone.get(uid(c))?.pop());
+  return [...known.filter(c => c.date < today), ...over.filter(c => !after.has(key(c)) && !moved.includes(c)), ...next].sort((a, b) => (order(a) < order(b) ? -1 : 1));
 }
 
 export function createCourses({ db, icsUrl, now = () => new Date(), fetchText = fetchCalendar, log = console.error }) {

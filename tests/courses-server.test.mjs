@@ -119,3 +119,42 @@ test("dernier cours de l'année terminé, calendrier vide : accepté", async t =
   const w = world(t, ics(course("dernier", "20270106"))); await w.courses.read(); w.feed = ics(); await w.courses.read(); assert.match(w.status().error, /vide/);
   w.at = Date.parse("2027-01-06T12:00:00Z"); await w.courses.read(); assert.deepEqual([w.status().error, w.weeks()], [null, { "2027-01-04": ["dernier"] }]);
 });
+const read = async (w, at, ...events) => { w.at = Date.parse(`2027-01-${at}:00Z`); w.feed = ics(...events); await w.courses.read(); assert.equal(w.status().error, null); return seen(w).map(x => x.slice(11)); };
+test("identifiants différents à chaque lecture : un cours terminé apparaît une seule fois, le jour même et les suivants", async t => {
+  const w = world(t);
+  for (const at of ["06T07:00", "06T09:00", "06T09:15", "06T20:00", "07T07:00", "07T09:00", "07T09:15", "08T07:00"])
+    assert.deepEqual(await read(w, at, course("a" + at, "20270106"), course("b" + at, "20270107")), ["2027-01-06 09:15-09:45", "2027-01-07 09:15-09:45"], at);
+});
+test("identifiants différents à chaque lecture : cours terminé puis retiré gardé, cours en cours ou à venir fidèles au calendrier", async t => {
+  const w = world(t); await read(w, "06T07:00", course("1", "20270106"), course("2", "20270106", "12"), course("3", "20270106", "17"), course("4", "20270107"));
+  for (const n of [5, 7]) assert.deepEqual(await read(w, "06T12:30", course(`${n}`, "20270106", "16"), course(`${n + 1}`, "20270107", "08", "B204")), ["2027-01-06 09:15-09:45", "2027-01-06 17:15-17:45", "2027-01-07 09:15-09:45"]);
+  assert.deepEqual(w.db.get("courses/2027-01-04").courses.map(c => c.room), ["A101", "A101", "B204"]);
+});
+test("cours terminés à la même heure : distingués par leur type et leur matière", async t => {
+  const w = world(t), others = n => [course("tp" + n, "20270106").replace("TD", "TP"), course("es" + n, "20270106").replace("Anglais", "Espagnol")];
+  await read(w, "06T07:00", course("td", "20270106"), ...others(1)); await read(w, "06T12:00", ...others(2));
+  assert.deepEqual(w.db.get("courses/2027-01-04").courses.map(c => c.type + " " + c.subject).sort(), ["TD Anglais", "TD Espagnol", "TP Anglais"]);
+});
+test("même identifiant pour deux séances du jour : la première, terminée puis retirée, reste quoi que deviennent les suivantes", async t => {
+  const w = world(t), a = hour => course("a", "20270106", hour); await read(w, "06T07:00", a("08"), a(14));
+  for (const [at, ...hours] of [["06T12:00", 14], ["06T12:15", 14], ["06T12:30", 16], ["06T12:45", 15, 16], ["06T13:00", 16], ["06T19:00", 17]])
+    assert.deepEqual(await read(w, at, ...hours.map(a)), ["2027-01-06 09:15-09:45", ...hours.map(h => `2027-01-06 ${h + 1}:15-${h + 1}:45`)], at);
+});
+test("même identifiant : la séance terminée sort à la lecture où la suivante est déplacée, elle reste", async t => {
+  for (const [day, from, to, moved] of [["20270106", 14, 16, "2027-01-06 17:15-17:45"], ["20270113", "08", 10, "2027-01-13 11:15-11:45"]]) {
+    const w = world(t); await read(w, "06T07:00", course("a", "20270106"), course("a", day, from));
+    assert.deepEqual(await read(w, "06T12:00", course("a", day, to)), ["2027-01-06 09:15-09:45", moved]);
+  }
+});
+test("même identifiant pour plusieurs séances : une séance terminée corrigée ou reportée après les autres est remplacée", async t => {
+  const w = world(t), a = (day, hour) => course("a", day, hour); await read(w, "06T07:00", a("20270106", "08"), a("20270106", 10), a("20270107"));
+  assert.deepEqual(await read(w, "06T12:00", a("20270106", "07"), a("20270106", 11), a("20270107")), ["2027-01-06 08:15-08:45", "2027-01-06 12:15-12:45", "2027-01-07 09:15-09:45"]);
+  assert.deepEqual(await read(w, "06T12:15", a("20270106", 11), a("20270107"), a("20270108")), ["2027-01-06 12:15-12:45", "2027-01-07 09:15-09:45", "2027-01-08 09:15-09:45"]);
+});
+test("cours terminé corrigé après coup, même identifiant : remplacé, pas dédoublé", async t => {
+  const w = world(t), b = course("b", "20270107"), after = "2027-01-07 09:15-09:45"; await read(w, "06T07:00", course("a", "20270106"), b);
+  assert.deepEqual(await read(w, "06T12:00", course("a", "20270106", "09"), b), ["2027-01-06 10:15-10:45", after]);
+  assert.deepEqual(await read(w, "06T12:15", course("a", "20270106", "09").replace("T094500Z", "T103000Z"), b), ["2027-01-06 10:15-11:30", after]);
+  assert.deepEqual(await read(w, "06T12:30", course("a", "20270106", "09").replace("Anglais", "Espagnol"), b), ["2027-01-06 10:15-10:45", after]);
+  assert.deepEqual(await read(w, "06T12:45", course("a", "20270108"), b), [after, "2027-01-08 09:15-09:45"]);
+});
