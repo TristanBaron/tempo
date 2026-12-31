@@ -16,12 +16,14 @@ const edit = (state, actions, s) => openForm("Critères des repas", [
   number("minutesWeekday", "Temps de cuisine en semaine, en minutes", s.minutesWeekday, 5, 240), number("minutesWeekend", "Temps de cuisine le week-end, en minutes", s.minutesWeekend, 5, 240),
   number("budgetMin", "Budget minimum par semaine, en euros", s.budgetMin, 0, 500), number("budgetMax", "Budget maximum par semaine, en euros", s.budgetMax, 0, 500),
   { name: "equipment", label: "Matériel, séparé par des virgules", value: s.equipment?.join(", "), required: true },
-], v => {
-  if (v.kcalTarget < v.kcalMin) { toast("La cible doit être au moins égale au minimum."); return false; }
-  if (v.budgetMax < v.budgetMin) { toast("Le budget maximum doit être au moins égal au minimum."); return false; }
+], (v, changed) => {
+  const next = { ...state.settings, ...changed };
+  if (next.kcalTarget < next.kcalMin) { toast(`La cible doit être au moins égale au minimum, ${n(next.kcalMin)} kcal.`); return false; }
+  if (next.budgetMax < next.budgetMin) { toast(`Le budget maximum doit être au moins égal au minimum, ${next.budgetMin} €.`); return false; }
   // Nouvelle cible : les pesées d'avant ne disent rien sur elle.
-  const changed = v.kcalTarget !== s.kcalTarget && { kcalChangedAt: state.today };
-  return actions.save(st => st.merge("settings/meals", { ...v, ...changed, equipment: v.equipment.split(",").map(x => x.trim()).filter(Boolean) }));
+  if ("kcalTarget" in changed) changed.kcalChangedAt = state.today;
+  if ("equipment" in changed) changed.equipment = v.equipment.split(",").map(x => x.trim()).filter(Boolean);
+  return actions.save(st => st.merge("settings/meals", changed));
 });
 
 const weigh = (state, actions) => openForm("Noter mon poids", [

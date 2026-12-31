@@ -70,7 +70,8 @@ export function checkDate(value, { min, max } = DATES) {
   if (!ok) toast("Vérifie la date saisie.");
   return ok;
 }
-// Champs : {name, label, type, value, required, options, min, max}. onSubmit reçoit les valeurs ; true ferme la fenêtre.
+// Champs : {name, label, type, value, required, options, min, max}. true ferme la fenêtre.
+// onSubmit reçoit toutes les valeurs, puis celles qui ont changé : un autre appareil a pu modifier le reste entre-temps.
 export function openForm(title, fields, onSubmit) {
   fields = fields.map(f => (f.type === "date" ? { ...DATES, ...f } : f));
   const inputs = {};
@@ -85,7 +86,8 @@ export function openForm(title, fields, onSubmit) {
     const label = h("label", { htmlFor: id }, f.label);
     return f.type === "checkbox" ? h("div", { className: "field inline" }, input, label) : h("div", { className: "field" }, label, input);
   });
-  const save = h("button", { className: "primary" }, "Enregistrer");
+  const read = () => Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.type === "checkbox" ? i.checked : i.type === "number" ? i.valueAsNumber : i.value.trim()]));
+  const before = read(), save = h("button", { className: "primary" }, "Enregistrer");
   const token = openDialog(h("h2", {}, title), h("form", {
     onsubmit: async e => {
       e.preventDefault();
@@ -93,8 +95,8 @@ export function openForm(title, fields, onSubmit) {
       const blank = fields.find(f => f.required && f.type !== "checkbox" && !inputs[f.name].value.trim()); // des espaces ne sont pas une réponse
       if (blank) return toast(`Remplis le champ « ${blank.label} ».`);
       save.disabled = true;
-      const values = Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.type === "checkbox" ? i.checked : i.type === "number" ? i.valueAsNumber : i.value.trim()]));
-      if (await onSubmit(values)) closeIf(token);
+      const values = read(), changed = Object.fromEntries(Object.entries(values).filter(([k, v]) => !Object.is(v, before[k])));
+      if (await onSubmit(values, changed)) closeIf(token);
       save.disabled = false;
     },
   }, rows, h("div", { className: "actions" }, save, h("button", { type: "button", onclick: closeDialog }, "Annuler"))));

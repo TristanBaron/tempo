@@ -383,14 +383,14 @@ test("première fois : les critères se renseignent", { hash: "#reglages" }, asy
   await btn("Enregistrer", dialog).click(); await see(main, "Sans porc"); const s = (await data())["settings/meals"]; assert.deepEqual([s.kcalTarget, s.equipment], [3000, ["four", "poêle"]]);
 });
 test("budget minimum au-dessus du maximum refusé", { hash: "#reglages", db: slow }, async ({ page, main, dialog, btn, data }) => {
-  await btn("Modifier", main).click(); await dialog.getByLabel("Budget minimum").fill("90"); await btn("Enregistrer", dialog).click(); await told(page, "Le budget maximum doit être au moins égal au minimum.");
+  await btn("Modifier", main).click(); await dialog.getByLabel("Budget minimum").fill("90"); await btn("Enregistrer", dialog).click(); await told(page, "Le budget maximum doit être au moins égal au minimum, 90 €.");
   assert.equal((await data())["settings/meals"].budgetMin, 40); await dialog.getByLabel("Budget maximum").fill("90"); await btn("Enregistrer", dialog).click(); await until(async () => (await data())["settings/meals"].budgetMin === 90, "budget enregistré");
 });
 for (const width of [390, 1280]) test(`message d'erreur lisible dans la fenêtre ouverte, ${width}`, { hash: "#reglages", width, db: slow }, async ({ page, main, dialog, btn }) => {
   await btn("Noter mon poids", main).click(); await dialog.getByLabel("Poids").fill("7"); await btn("Enregistrer", dialog).click(); await told(page, "Vérifie le poids saisi.");
   await page.screenshot({ path: `tests/captures/message-${width}.png` });
   await btn("Annuler", dialog).click(); await until(async () => (await page.locator("#toast").textContent()) === "", "message effacé avec la fenêtre");
-  await btn("Modifier", main).click(); await dialog.getByLabel("Cible par jour").fill("2000"); await btn("Enregistrer", dialog).click(); await told(page, "La cible doit être au moins égale au minimum.");
+  await btn("Modifier", main).click(); await dialog.getByLabel("Cible par jour").fill("2000"); await btn("Enregistrer", dialog).click(); await told(page, /La cible doit être au moins égale au minimum, 2\s500 kcal/);
 });
 test("restes avant la cuisson : refus lisible dans la recette", { hash: "#repas", db: { ...db0, "meals/2027-01-07_soir": meal("2027-01-07", "soir", { batchOf: "2027-01-05_soir", ingredients: [] }) } }, async ({ page, main, dialog, btn }) => {
   await btn(/soir2027-01-05/, main).click(); await dialog.getByLabel("Déplacer vers").selectOption("2027-01-08"); await told(page, /tu mangerais les restes/);
@@ -472,6 +472,19 @@ test("pesée datée de demain refusée, même sans contrôle du navigateur", { h
   await btn("Noter mon poids", main).click(); const date = dialog.getByLabel("Date"); await date.evaluate(e => e.removeAttribute("max")); await date.fill("2027-01-06"); await dialog.getByLabel("Poids").fill("70");
   await btn("Enregistrer", dialog).click(); await told(page, "Vérifie la date saisie."); assert.equal((await data())["weights/2027-01-06"], undefined);
   await date.fill("2027-01-04"); await btn("Enregistrer", dialog).click(); await dialog.waitFor({ state: "detached" }); assert.deepEqual((await data())["weights/2027-01-04"], { kg: 70 });
+});
+test("modifié sur deux appareils : seuls les champs touchés sont enregistrés", { hash: "#reglages", db: { ...slow, ...w1, "tasks/a": task("Dossier") } }, async ({ page, main, dialog, btn, data, other }) => {
+  const save = async () => { await btn("Enregistrer", dialog).click(); await dialog.waitFor({ state: "detached" }); };
+  await btn("Modifier", main).click(); await dialog.getByLabel("Mes critères").fill("Sans poisson"); await other("settings/meals", { ...settings, kcalTarget: 3400, kcalChangedAt: "2027-01-04", budgetMax: 90 }); await see(main, "90 €"); await save();
+  const s = (await data())["settings/meals"]; assert.deepEqual([s.criteria, s.kcalTarget, s.kcalChangedAt, s.budgetMax], ["Sans poisson", 3400, "2027-01-04", 90]);
+  await page.evaluate(() => (location.hash = "taches")); await btn("Modifier « Dossier »", main).click(); await dialog.getByLabel("Date").fill("2027-01-08"); await other("tasks/a", task("Dossier complet")); await see(main, "Dossier complet"); await save();
+  const t = (await data())["tasks/a"]; assert.deepEqual([t.title, t.due], ["Dossier complet", "2027-01-08"]);
+  await page.evaluate(() => (location.hash = "sport")); await btn("Modifier Haut du corps", main).click(); await dialog.getByLabel("Durée").fill("45"); await other("workouts/w", { name: "Haut", minutes: 60, content: "Tractions" }); await btn("Modifier Haut", main).waitFor(); await save();
+  assert.deepEqual((await data())["workouts/w"], { name: "Haut", minutes: 45, content: "Tractions" });
+});
+test("minimum relevé sur un autre appareil : la cible est comparée au nouveau", { hash: "#reglages", db: slow }, async ({ page, main, dialog, btn, data, other }) => {
+  await btn("Modifier", main).click(); await dialog.getByLabel("Cible par jour").fill("3100"); await other("settings/meals", { ...settings, kcalMin: 3200, kcalTarget: 3400 }); await see(main, /3\s200 minimum/);
+  await btn("Enregistrer", dialog).click(); await told(page, /au moins égale au minimum, 3\s200 kcal/); assert.equal((await data())["settings/meals"].kcalTarget, 3400);
 });
 test("aucune trace de la génération dans l'app", { hash: "#repas", db: { "settings/meals": settings } }, async ({ page, main }) => {
   await see(main, /Pas encore de menus/); assert.equal(await page.getByRole("button", { name: /Générer|Compléter|Changer ce plat/ }).count(), 0);

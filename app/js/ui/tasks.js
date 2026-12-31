@@ -4,7 +4,7 @@ import { button, closeDialog, empty, h, latest, openForm } from "./dom.js";
 function edit(state, actions, task) {
   openForm("Modifier la tâche", [
     { name: "title", label: "Tâche", value: task.title, required: true }, { name: "due", label: "Date, facultative", type: "date", value: task.due },
-  ], v => actions.save(s => { latest(state.tasks, task.id, "tâche"); return s.patch("tasks/" + task.id, { title: v.title, due: v.due || null }); }));
+  ], (v, changed) => actions.save(s => { latest(state.tasks, task.id, "tâche"); return s.patch("tasks/" + task.id, { ...changed, ...("due" in changed && { due: v.due || null }) }); }));
   document.querySelector("dialog .actions").append(button("Supprimer", async () => {
     if (await actions.save(s => s.remove("tasks/" + task.id))) closeDialog();
   }, { className: "danger" }));

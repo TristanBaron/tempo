@@ -43,10 +43,10 @@ function editWorkout(state, actions, w) {
     { name: "name", label: "Nom", value: w?.name, required: true },
     { name: "minutes", label: "Durée en minutes", type: "number", min: 5, max: 600, value: w?.minutes ?? 60, required: true },
     { name: "content", label: "Contenu, facultatif", type: "textarea", value: w?.content },
-  ], v => actions.save(s => {
+  ], (v, changed) => actions.save(s => {
     if (!w) return s.create("workouts", v);
     find(state.workouts, w.id, "séance type");
-    return s.patch("workouts/" + w.id, v);
+    return s.patch("workouts/" + w.id, changed);
   }));
   if (w) document.querySelector("dialog .actions").append(button("Supprimer", async () => {
     if (await actions.save(s => s.remove("workouts/" + w.id))) closeDialog();
