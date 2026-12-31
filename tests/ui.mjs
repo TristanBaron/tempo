@@ -438,7 +438,7 @@ test("pesée supprimée après confirmation, même ancienne", { hash: "#reglages
   await main.getByText("Pesées plus anciennes").click(); await btn("Supprimer la pesée du jeudi 10 décembre", main).click(); await btn("Supprimer", dialog).click(); await dialog.waitFor({ state: "detached" }); assert.equal(await count(), 8);
 });
 test("première fois : les critères se renseignent", { hash: "#reglages" }, async ({ main, dialog, btn, data }) => {
-  await btn("Renseigner", main).click(); const values = { "Mes critères": "Sans porc", "Minimum par jour": 2500, "Cible par jour": 3000, "Déjeuner au CROUS": 700, "Protéines par jour": 100, "Plats avec gluten": 3, "Temps de cuisine en semaine": 25, "Temps de cuisine le week-end": 40, "Budget minimum": 40, "Budget maximum": 70, "Matériel": "four, poêle" };
+  await btn("Renseigner", main).click(); const values = { "Mes critères": "Sans porc", "Minimum par jour": 2500, "Cible par jour": 3000, "Déjeuner au CROUS": 700, "Protéines par jour": 100, "Temps de cuisine en semaine": 25, "Temps de cuisine le week-end": 40, "Budget minimum": 40, "Budget maximum": 70, "Matériel": "four, poêle" };
   for (const [label, value] of Object.entries(values)) await dialog.getByLabel(label).fill(String(value));
   await btn("Enregistrer", dialog).click(); await see(main, "Sans porc"); const s = (await data())["settings/meals"]; assert.deepEqual([s.kcalTarget, s.equipment], [3000, ["four", "poêle"]]);
 });
@@ -588,6 +588,15 @@ test("connexions coupées par le serveur : chaque demande repart d'elle-même, s
   await signIn(main, PASSWORD); await see(state, "À jour"); await btn("Actualiser", main).click(); await see(main, "Cours lus à 08:00"); await told(page, "Cours actualisés."); await refresh(); await until(() => asked["/api/sync"] >= 6, "trois synchronisations"); await see(state, "À jour");
   await btn("Se déconnecter", main).click(); await main.getByLabel("Mot de passe").waitFor();
   assert.deepEqual([asked["/api/login"], asked["/api/courses"], asked["/api/logout"]], [2, 2, 2]); assert.deepEqual(said.filter(t => /Hors ligne|réseau|injoignable/.test(t)), []);
+});
+test("gluten et lactose : un plat possible le week-end, ou aucun", { hash: "#reglages", db: { "settings/meals": settings } }, async ({ main, dialog, btn, data }) => {
+  const choice = dialog.getByLabel("Un plat avec gluten ou lactose possible le week-end"), stored = async () => (await data())["settings/meals"].toleranceMax;
+  await see(main, "Un plat le week-end"); await btn("Modifier", main).click(); assert.equal(await choice.isChecked(), true);
+  await choice.uncheck(); await btn("Enregistrer", dialog).click(); await see(main, "Aucun plat à la maison"); await until(async () => (await stored()) === 0, "aucun plat enregistré");
+  await btn("Modifier", main).click(); assert.equal(await choice.isChecked(), false); await choice.check(); await btn("Enregistrer", dialog).click(); await see(main, "Un plat le week-end"); await until(async () => (await stored()) === 1, "un plat enregistré");
+});
+test("plat avec gluten un jour de CROUS : signalé dans les menus", { hash: "#repas", db: { ...db0, "meals/2027-01-05_soir": meal("2027-01-05", "soir", { title: "Pâtes au thon", ingredients: [{ name: "Pâtes de blé", qty: 140, unit: "g", aisle: "Épicerie" }] }) } }, async ({ main }) => {
+  await main.getByText("à vérifier dans ces menus").click(); await see(main, "mardi 5 janvier : « Pâtes au thon » contient du gluten, un jour de CROUS.");
 });
 test("aucune trace de la génération dans l'app", { hash: "#repas", db: { "settings/meals": settings } }, async ({ page, main }) => {
   await see(main, /Pas encore de menus/); assert.equal(await page.getByRole("button", { name: /Générer|Compléter|Changer ce plat/ }).count(), 0);

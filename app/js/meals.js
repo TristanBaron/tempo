@@ -1,5 +1,5 @@
 import { detect, plain } from "./allergens.js";
-import { addDays, isDate, isWeekend, weekDays } from "./dates.js";
+import { isDate, isWeekend, weekDays } from "./dates.js";
 
 export { plain };
 
@@ -49,12 +49,11 @@ export function readMeals(docs) {
   return { meals: inherit(meals), invalid };
 }
 
-// meals peut contenir les semaines voisines : elles servent à repérer les tolérances de la veille et du lendemain.
+// Du lundi au vendredi, la tolérance au gluten et au lactose est gardée pour le CROUS, dont le menu est inconnu.
+// Le week-end, un seul plat peut en contenir : deux tomberaient le même jour ou deux jours de suite.
 export function validateWeek(all, settings, monday) {
-  const meals = inherit(all), problems = [];
-  const tolerant = date => meals.some(m => m.date === date && m.tolerance !== "aucune");
+  const meals = inherit(all), problems = [], weekend = [];
   const byId = new Map(meals.map(m => [mealId(m), m]));
-  let tolerated = 0;
   for (const date of weekDays(monday)) {
     const day = expectedSlots(date).map(slot => {
       const m = byId.get(`${date}_${slot}`);
@@ -63,16 +62,14 @@ export function validateWeek(all, settings, monday) {
     }).filter(Boolean);
     const total = day.reduce((sum, m) => sum + m.kcal, isWeekend(date) ? 0 : settings.kcalCrous);
     if (total < settings.kcalMin) problems.push(`${date} : ${total} kcal, sous le minimum de ${settings.kcalMin}.`);
-    const count = day.filter(m => m.tolerance !== "aucune").length;
-    tolerated += count;
-    if (count > 1) problems.push(`${date} : plusieurs plats avec gluten ou lactose le même jour.`);
-    if (count && (tolerant(addDays(date, -1)) || (date === addDays(monday, 6) && tolerant(addDays(date, 1))))) problems.push(`${date} : gluten ou lactose deux jours de suite.`);
-    if (!isWeekend(date) && byId.get(`${date}_matin`)?.tolerance !== "aucune" && byId.has(`${date}_matin`))
-      problems.push(`${date} : le shake du matin contient du gluten ou du lactose.`);
+    const tolerated = day.filter(m => m.tolerance !== "aucune");
+    if (isWeekend(date)) weekend.push(...tolerated);
+    else for (const m of tolerated) problems.push(`${date} : « ${m.title} » contient du ${m.tolerance}, un jour de CROUS.`);
     for (const m of day) if (m.batchOf && !(byId.has(m.batchOf) && order(m.batchOf) < order(mealId(m)) && !byId.get(m.batchOf).batchOf))
       problems.push(`${date} : « ${m.title} » est un plat en double sans repas d'origine avant lui.`);
   }
-  if (tolerated > settings.toleranceMax) problems.push(`${tolerated} plats avec gluten ou lactose, maximum ${settings.toleranceMax}.`);
+  const most = settings.toleranceMax > 0 ? 1 : 0;
+  if (weekend.length > most) problems.push(`Week-end : ${weekend.length} plat${weekend.length > 1 ? "s" : ""} avec gluten ou lactose, maximum ${most}.`);
   return problems;
 }
 // Un manque de calories se signale ; le reste interdit d'enregistrer des menus proposés par Claude.

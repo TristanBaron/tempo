@@ -13,13 +13,20 @@ test("repas attendus", () => {
 });
 test("semaine correcte", () => assert.deepEqual(validateWeek(week(), settings, M), []));
 test("repas manquant", () => assert.equal(validateWeek(week().slice(1), settings, M).some(p => /manque/i.test(p)), true));
-test("shake de semaine avec gluten", () => assert.match(validateWeek(at(week(), M, "matin", { tolerance: "gluten" }), settings, M).join(), /shake/i));
-test("trop de tolérances, jours consécutifs, même jour", () => {
-  const t = (...ds) => ds.reduce((w, [d, s = "soir"]) => at(w, d, s, { tolerance: "lactose" }), week());
-  assert.deepEqual(validateWeek(t([M], ["2027-01-06"], ["2027-01-08"]), settings, M), []);
-  assert.match(validateWeek(t([M], ["2027-01-05"]), settings, M).join(), /suite/);
-  assert.match(validateWeek(t([M], [M, "collation"]), settings, M).join(), /même jour/);
-  assert.match(validateWeek(t([M], ["2027-01-06"], ["2027-01-08"], ["2027-01-10"]), settings, M).join(), /4 plats/);
+const tolerated = (...list) => list.reduce((w, [date, slot = "soir", tolerance = "lactose"]) => at(w, date, slot, { title: "Plat", tolerance }), week());
+test("jours de CROUS : aucun plat avec gluten ou lactose, la tolérance est gardée pour lui", () => {
+  for (const date of ["2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07", "2027-01-08"]) for (const slot of ["matin", "collation", "soir"])
+    assert.deepEqual(validateWeek(tolerated([date, slot, "gluten"]), settings, M), [`${date} : « Plat » contient du gluten, un jour de CROUS.`]);
+  const wheat = at(week(), "2027-01-05", "soir", { title: "Pâtes au thon", ingredients: [{ name: "Pâtes de blé", qty: 140, unit: "g", aisle: "Épicerie" }] });
+  assert.deepEqual(validateWeek(readMeals(wheat).meals, settings, M), ["2027-01-05 : « Pâtes au thon » contient du gluten, un jour de CROUS."]); // même annoncé « aucune »
+  assert.equal(validateWeek([...tolerated([M]).filter(m => m.date !== "2027-01-06" || m.slot !== "soir"), meal("2027-01-06", "soir", { batchOf: `${M}_soir`, ingredients: [] })], settings, M).length, 2); // les restes aussi
+});
+test("week-end : un seul plat avec gluten ou lactose, ou aucun selon le réglage", () => {
+  const SAT = "2027-01-09", SUN = "2027-01-10", none = { ...settings, toleranceMax: 0 };
+  for (const day of [SAT, SUN]) assert.deepEqual(validateWeek(tolerated([day]), settings, M), []);
+  for (const second of [[SAT, "midi"], [SUN]]) assert.deepEqual(validateWeek(tolerated([SAT], second), settings, M), ["Week-end : 2 plats avec gluten ou lactose, maximum 1."]);
+  assert.deepEqual(validateWeek(tolerated([SAT]), none, M), ["Week-end : 1 plat avec gluten ou lactose, maximum 0."]);
+  assert.deepEqual(validateWeek(week(), none, M), []);
 });
 test("calories insuffisantes, CROUS compté", () => {
   assert.deepEqual(validateWeek(at(week(), M, "soir", { kcal: 100 }), settings, M), []);
@@ -59,11 +66,9 @@ test("les restes héritent de la tolérance du plat d'origine, et les repas illi
   const { meals, invalid } = readMeals([meal(M, "soir", { tolerance: "gluten" }), meal("2027-01-06", "soir", { batchOf: `${M}_soir`, ingredients: [] }), { date: M, slot: "matin", title: "Cassé" }]);
   assert.deepEqual([meals.map(m => m.tolerance), invalid], [["gluten", "gluten"], 1]);
 });
-test("jours consécutifs à cheval sur deux semaines", () => {
-  const w = at(week(), M, "soir", { tolerance: "lactose" });
-  assert.match(validateWeek([...w, meal("2027-01-03", "soir", { tolerance: "gluten" })], settings, M).join(), /suite/);
-  const end = at(week(), "2027-01-10", "soir", { tolerance: "lactose" });
-  assert.match(validateWeek([...end, meal("2027-01-11", "soir", { tolerance: "gluten" })], settings, M).join(), /suite/);
+test("les semaines voisines ne comptent pas", () => {
+  const around = ["2027-01-02", "2027-01-03", "2027-01-11"].map(date => meal(date, "soir", { tolerance: "gluten" }));
+  assert.deepEqual(validateWeek([...tolerated(["2027-01-10"]), ...around], settings, M), []);
 });
 const label = name => validateMeal(meal(M, "soir", { ingredients: [{ name, qty: 1, unit: "g", aisle: "Autres" }] })).tolerance;
 const labels = (expected, names) => { for (const name of names) assert.equal(label(name), expected, name); };

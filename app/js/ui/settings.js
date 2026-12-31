@@ -12,7 +12,7 @@ const edit = (state, actions, s) => openForm("Critères des repas", [
   { name: "criteria", label: "Mes critères", type: "textarea", value: s.criteria, required: true },
   number("kcalMin", "Minimum par jour, en kcal", s.kcalMin, 1500, 6000), number("kcalTarget", "Cible par jour, en kcal", s.kcalTarget, 1500, 6000),
   number("kcalCrous", "Déjeuner au CROUS, en kcal", s.kcalCrous, 0, 2000), number("proteinTarget", "Protéines par jour, en grammes", s.proteinTarget, 30, 300),
-  number("toleranceMax", "Plats avec gluten ou lactose, maximum par semaine", s.toleranceMax, 0, 21),
+  { name: "toleranceMax", label: "Un plat avec gluten ou lactose possible le week-end", type: "checkbox", value: s.toleranceMax > 0 },
   number("minutesWeekday", "Temps de cuisine en semaine, en minutes", s.minutesWeekday, 5, 240), number("minutesWeekend", "Temps de cuisine le week-end, en minutes", s.minutesWeekend, 5, 240),
   number("budgetMin", "Budget minimum par semaine, en euros", s.budgetMin, 0, 500), number("budgetMax", "Budget maximum par semaine, en euros", s.budgetMax, 0, 500),
   { name: "equipment", label: "Matériel, séparé par des virgules", value: s.equipment?.join(", "), required: true },
@@ -20,6 +20,7 @@ const edit = (state, actions, s) => openForm("Critères des repas", [
   const next = { ...state.settings, ...changed };
   if (next.kcalTarget < next.kcalMin) { toast(`La cible doit être au moins égale au minimum, ${n(next.kcalMin)} kcal.`); return false; }
   if (next.budgetMax < next.budgetMin) { toast(`Le budget maximum doit être au moins égal au minimum, ${next.budgetMin} €.`); return false; }
+  if ("toleranceMax" in changed) changed.toleranceMax = +v.toleranceMax; // 1 ou 0 : en semaine, la tolérance est gardée pour le CROUS
   if ("equipment" in changed) changed.equipment = v.equipment.split(",").map(x => x.trim()).filter(Boolean);
   if (changed.equipment?.length === 0) { toast("Indique au moins un appareil de cuisine."); return false; }
   // Nouvelle cible : les pesées d'avant ne disent rien sur elle.
@@ -54,7 +55,7 @@ export function render(root, state, actions) {
   const s = state.settings, weights = state.weights.map(w => ({ date: w.id, kg: w.kg })).sort((a, b) => b.date.localeCompare(a.date));
   const advice = s?.kcalTarget && suggestKcal(weights, s, state.today);
   const facts = s && [["Calories par jour", `${n(s.kcalMin)} minimum, ${n(s.kcalTarget)} visées`], ["Protéines par jour", `${n(s.proteinTarget)} g`], ["CROUS", `${n(s.kcalCrous)} kcal`],
-    ["Gluten ou lactose", `${n(s.toleranceMax)} plats par semaine`], ["Cuisine", `${n(s.minutesWeekday)} min, ${n(s.minutesWeekend)} le week-end`], ["Budget", `${n(s.budgetMin)} à ${n(s.budgetMax)} €`]];
+    ["Gluten ou lactose", s.toleranceMax > 0 ? "Un plat le week-end" : "Aucun plat à la maison"], ["Cuisine", `${n(s.minutesWeekday)} min, ${n(s.minutesWeekend)} le week-end`], ["Budget", `${n(s.budgetMin)} à ${n(s.budgetMax)} €`]];
   root.replaceChildren(h("div", { className: "lists" },
     h("section", {}, h("div", { className: "head" }, h("h2", {}, "Critères des repas"), button(s ? "Modifier" : "Renseigner", () => edit(state, actions, s ?? {}))),
       s ? h("div", { className: "panel pad" }, h("dl", { className: "facts" }, facts.map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v)))), h("p", { className: "pre" }, s.criteria), h("p", { className: "note" }, `Matériel : ${s.equipment?.join(", ") || "?"}. Les changements s'appliquent aux prochains menus.`))

@@ -10,14 +10,14 @@ Données : artefact de slug IDENTIFIANT_DE_TON_ARTEFACT, par les outils db_* du 
    - Respecte criteria, les temps, le budget et le matériel de settings/meals.
    - Chaque jour : au moins kcalMin, en visant kcalTarget, avec kcalCrous déjà compté du lundi au vendredi ; protéines proches de proteinTarget sur la journée, CROUS compris (compte 25 g pour lui).
    - Matins du lundi au vendredi : shake transportable, toujours sans gluten ni lactose (avoine certifiée sans gluten). 2 ou 3 shakes différents en alternance.
-   - Gluten ou lactose : au plus toleranceMax plats dans la semaine, jamais deux le même jour, jamais deux jours de suite, dimanche précédent et lundi suivant compris. Les restes d'un plat comptent aussi. Pense aux sources cachées : sauce soja, bouillon, pain, pâtes, fromage, beurre, avoine non certifiée. Quand un produit existe avec et sans, précise « sans gluten » ou « sans lactose » dans son nom.
+   - Gluten ou lactose : aucun plat du lundi au vendredi. La tolérance est gardée pour le CROUS, dont le menu est inconnu. Le week-end, un seul plat peut en contenir, et seulement si toleranceMax n'est pas à 0. Les restes d'un plat comptent aussi. Pense aux sources cachées : sauce soja, bouillon, pain, pâtes, fromage, beurre, avoine non certifiée. Quand un produit existe sans gluten ou sans lactose, prends cette version et écris « sans gluten » ou « sans lactose » dans son nom : c'est celle qui sera achetée. Les simples traces (« peut contenir… ») sont acceptées et ne comptent pas.
    - Collation plus copieuse les jours de sport.
    - Un ou deux dîners cuisinés en double. Réutilise les ingrédients entre les plats et le congélateur pour éviter le gaspillage.
    - Aucun dîner repris des 21 jours précédents, sauf favori.
    - Calcule les calories à partir des quantités, sans arrondir vers le haut.
 5. Format, un document par repas, au chemin meals/{date}_{slot} :
    {"date":"AAAA-MM-JJ","slot":"matin|midi|collation|soir","title":texte,"minutes":nombre,"kcal":nombre,"protein":nombre,"tolerance":"aucune|gluten|lactose","ingredients":[{"name":texte,"qty":nombre,"unit":"g|ml|pièce","aisle":"Fruits et légumes|Viandes et poissons|Œufs et frais|Épicerie|Boissons végétales|Surgelés|Autres"}],"steps":[texte]}
-   - tolerance vaut gluten ou lactose dès que le plat en contient, même peu.
+   - tolerance vaut gluten ou lactose dès qu'un ingrédient en contient, même peu, sans compter les simples traces.
    - kcal et protein : pour une portion mangée. Quantités pour une personne.
    - Plat en double : le premier dîner porte les quantités pour deux portions ; le second, plus tard dans la même semaine, a "batchOf":"{date}_{slot} du premier", ingredients [] et l'étape de réchauffage. Si les restes attendent plus de 24 h, surtout avec du riz, ils vont au congélateur dans l'heure et décongèlent au réfrigérateur la veille : écris-le dans les étapes.
    - Même nom d'ingrédient partout, au singulier, et même unité. Pas de sel, poivre ni eau. Tous les nombres sont strictement positifs. Étapes courtes et précises, en français, avec températures et durées.
