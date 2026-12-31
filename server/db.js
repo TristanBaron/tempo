@@ -99,6 +99,15 @@ export function openDb(file, { now = () => new Date() } = {}) {
       items.forEach(checkItem);
       transaction(() => apply({ items }));
     },
+    // Contrôle et écriture d'un envoi dans la même transaction. false : cet envoi était déjà enregistré.
+    once: (id, work) => transaction(() => {
+      if (sql.seen.get(id)) return false;
+      const items = work();
+      items.forEach(checkItem);
+      apply({ items });
+      sql.remember.run(id, now().getTime());
+      return true;
+    }),
     sync({ epoch: known, since, ops }) {
       const results = ops.map(receive);
       return transaction(() => {

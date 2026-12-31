@@ -2,6 +2,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createAuth } from "./auth.js";
 import { clientIp, HttpError, readBody, readJson, reply } from "./http.js";
+import { createMenus } from "./menus.js";
 import { sendFile } from "./static.js";
 
 const MAX_BODY = 1024 * 1024, MAX_LOGIN = 10 * 1024;
@@ -18,7 +19,7 @@ const HEADERS = {
 const digest = text => createHash("sha256").update(text).digest();
 
 export function createApp({ db, courses, site, publicUrl, menusKey, secureCookie, now, log = console.error } = {}) {
-  const auth = db && createAuth({ db, now, secureCookie });
+  const auth = db && createAuth({ db, now, secureCookie }), menus = db && createMenus({ db, now });
   const origin = publicUrl && new URL(publicUrl).origin;
 
   // PUBLIC_URL mal recopiée : tout est refusé, et le journal dit pourquoi, une fois par adresse.
@@ -51,7 +52,7 @@ export function createApp({ db, courses, site, publicUrl, menusKey, secureCookie
   };
   const routes = {
     "/api/health": { GET: ["public", () => ({ ok: true })] },
-    // Essai de liaison avec la tâche Claude, retiré quand les menus arrivent.
+    // Essai de liaison avec la tâche Claude, à retirer après le premier envoi réussi.
     "/api/essai": { POST: ["key", async req => ({ recu: (await readBody(req, MAX_BODY)).length })] },
     ...(auth && {
       "/api/login": { POST: ["page", async (req, res) => {
@@ -61,6 +62,14 @@ export function createApp({ db, courses, site, publicUrl, menusKey, secureCookie
       "/api/logout": { POST: ["page", (req, res) => { res.setHeader("Set-Cookie", auth.logout(req)); }] },
       "/api/logout-all": { POST: ["session", (req, res) => { res.setHeader("Set-Cookie", auth.logoutAll()); }] },
       "/api/courses": { POST: ["session", async () => { await courses?.refresh(); }] },
+      "/api/menus": {
+        GET: ["key", req => menus.read(new URLSearchParams(req.url.split("?")[1]).get("semaine"))],
+        POST: ["key", async (req, res) => {
+          const body = await readJson(req, MAX_BODY);
+          if (menus.receive(body)) res.statusCode = 201;
+          return { monday: body.monday, count: body.meals.length };
+        }],
+      },
       "/api/sync": { POST: ["session", async req => {
         const body = await readJson(req, MAX_BODY);
         if (!Array.isArray(body?.ops) || body.ops.length > MAX_OPS) throw new HttpError(400, "Contenu invalide.");
@@ -84,13 +93,13 @@ export function createApp({ db, courses, site, publicUrl, menusKey, secureCookie
       const [kind, run] = route[req.method];
       access[kind](req, res);
       const data = await run(req, res);
-      await reply(res, data === undefined ? 204 : 200, data);
+      await reply(res, data === undefined ? 204 : res.statusCode, data);
     } catch (e) {
       if (req.destroyed && !req.complete && !(e instanceof HttpError)) return; // Le client est parti.
       const known = e instanceof HttpError;
       // Le journal garde l'adresse et le type d'erreur, jamais le contenu reçu.
       if (!known) log(`${req.method} ${path} : ${e.name}`);
-      await reply(res, known ? e.status : 500, { error: known ? e.message : "Erreur interne." });
+      await reply(res, known ? e.status : 500, known ? e.data : { error: "Erreur interne." });
     }
   }
   app.access = Object.entries(routes).flatMap(([path, methods]) => Object.entries(methods).map(([method, [kind]]) => `${method} ${path} ${kind}`));

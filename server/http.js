@@ -6,7 +6,7 @@ const MIN_GZIP = 1024; // En dessous, compresser ne fait rien gagner.
 const GZIP = /(^|,)\s*gzip\s*(?!;\s*q=0(\.0*)?\s*(,|$))(;|,|$)/i; // « gzip;q=0 » est un refus.
 
 export class HttpError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, message, data = { error: message }) { super(message); this.status = status; this.data = data; }
 }
 
 // Au-delà de la limite, un peu de la suite est lue sans être gardée : le client reçoit ainsi la réponse.
