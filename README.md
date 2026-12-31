@@ -45,7 +45,6 @@ Les menus restent vides tant que la [tâche planifiée](docs/installation.md#men
 | `server/` | Le serveur |
 | `tests/` | Tests de calcul, du serveur et de l'interface |
 | `deploy/` | Exemple d'installation |
-| `google/` | Script de la première version, qui copie un iCal dans Google Agenda |
 | `prompts/` | Consigne utilisée pour composer les menus |
 
 ## Lancer le projet
