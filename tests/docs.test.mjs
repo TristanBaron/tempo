@@ -15,8 +15,8 @@ test("chaque repère et chaque variable du fichier Compose a sa ligne dans le gu
   assert.deepEqual([...names].filter(name => !listed.has(name)), []);
 });
 test("les messages cités dans le guide sont ceux du code", () => {
-  const code = ["server/app.js", "server/auth.js", "server/courses.js", "app/js/ui/status.js"].map(read).join("\n");
-  for (const message of ["Le serveur refuse cette adresse. PUBLIC_URL doit être exactement ", "Adresse refusée : ", "Aucun mot de passe n'est défini.", "Lien des cours non configuré.", "Lien des cours invalide.", "Calendrier injoignable.", "Lecture du calendrier impossible : code "]) {
+  const code = ["server/app.js", "server/auth.js", "server/courses.js", "server/ics.js", "app/js/ui/status.js"].map(read).join("\n");
+  for (const message of ["Le serveur refuse cette adresse. PUBLIC_URL doit être exactement ", "Adresse refusée : ", "Aucun mot de passe n'est défini.", "Lien des cours non configuré.", "Lien des cours invalide.", "Calendrier injoignable.", "Lecture du calendrier impossible : code ", "Calendrier illisible : cours répétés non pris en charge."]) {
     assert.ok(guide.includes("« " + message), "absent du guide : " + message);
     assert.ok(code.includes(message), "absent du code : " + message);
   }

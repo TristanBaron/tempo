@@ -141,5 +141,6 @@ Pour corriger la configuration : Apps > `tempo` > Edit dans TrueNAS. Avec Docker
 | « Lien des cours invalide. » | `ICS_URL` contient encore `REMPLACER_PAR_LE_LIEN`, ou le début du lien manque | Recopier tout le lien, avec `https://` ou `webcal://` |
 | « Calendrier injoignable. » | Le site du calendrier est en panne, ou le serveur n'a pas accès à Internet | Ouvrir le lien dans un navigateur. S'il marche, vérifier le réseau du serveur |
 | « Lecture du calendrier impossible : code 404. », ou un autre code | Le site refuse le lien : il est mal recopié ou il a expiré | Vérifier le lien, ou en demander un nouveau |
+| « Calendrier illisible : cours répétés non pris en charge. » | Le calendrier contient des événements qui se répètent, comme « tous les lundis » | Utiliser l'export de l'emploi du temps, où chaque séance est écrite à part |
 
 Une lecture ratée n'efface pas les cours déjà reçus. La suivante a lieu dans les 15 minutes, ou tout de suite avec Réglages > Mes cours > Actualiser.
