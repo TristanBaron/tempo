@@ -494,6 +494,13 @@ test("barre du bas entière sur un très petit écran", { width: 320, db: db0 },
     if (tab === "semaine") await page.screenshot({ path: "tests/captures/barre-320.png" });
   }
 });
+test("critères incomplets : les écrans s'ouvrent, et on peut les remplir", { hash: "#reglages", db: { ...weekDocs(), ...slow, "settings/meals": { criteria: "Sans porc" } } }, async ({ page, main, dialog, btn }) => {
+  await see(main, "Sans porc"); assert.equal(await main.getByText(/undefined|NaN/).count(), 0); await btn("Modifier", main).click(); assert.equal(await dialog.getByLabel("Mes critères").inputValue(), "Sans porc"); await btn("Annuler", dialog).click();
+  await page.evaluate(() => (location.hash = "repas")); await see(main, "Énergie par jour"); assert.equal(await main.getByText(/undefined|NaN/).count(), 0);
+});
+test("matériel vide refusé", { hash: "#reglages", db: slow }, async ({ page, main, dialog, btn, data }) => {
+  await btn("Modifier", main).click(); await dialog.getByLabel("Matériel").fill(" , "); await btn("Enregistrer", dialog).click(); await told(page, "Indique au moins un appareil de cuisine."); assert.deepEqual((await data())["settings/meals"].equipment, ["four"]);
+});
 test("aucune trace de la génération dans l'app", { hash: "#repas", db: { "settings/meals": settings } }, async ({ page, main }) => {
   await see(main, /Pas encore de menus/); assert.equal(await page.getByRole("button", { name: /Générer|Compléter|Changer ce plat/ }).count(), 0);
 });

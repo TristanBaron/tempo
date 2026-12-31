@@ -38,7 +38,7 @@ function menus(state, actions, week) {
     missing.length > 0 && state.settings && h("div", { className: "panel pad", style: "margin-bottom:28px" }, h("p", {}, `Il manque ${missing.length} repas cette semaine.`)),
     problems.length > 0 && h("details", { id: "points", className: "panel pad", style: "margin-bottom:28px" }, h("summary", {}, `${problems.length} point${problems.length > 1 ? "s" : ""} à vérifier dans ces menus`),
       h("ul", {}, problems.map(p => h("li", {}, p.replace(/\d{4}-\d\d-\d\d/, d => formatDay(d)))))),
-    h("section", {}, h("div", { className: "head" }, h("h2", {}, "Énergie par jour", state.settings && h("small", {}, `objectif ${state.settings.kcalTarget.toLocaleString("fr-FR")} kcal`))), energy(state, week)),
+    h("section", {}, h("div", { className: "head" }, h("h2", {}, "Énergie par jour", state.settings?.kcalTarget && h("small", {}, `objectif ${state.settings.kcalTarget.toLocaleString("fr-FR")} kcal`))), energy(state, week)),
     ...[["Dîners", m => m.slot === "soir"], ["Matins", m => m.slot === "matin"], ["Collations", m => m.slot === "collation"], ["Midis du week-end", m => m.slot === "midi"]].map(([title, keep]) => {
       const list = week.filter(keep).sort((a, b) => a.date.localeCompare(b.date));
       return list.length > 0 && row(title, title, list.map(m => card({
