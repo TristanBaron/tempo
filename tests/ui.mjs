@@ -233,7 +233,7 @@ test("première visite sans serveur : expliqué, puis repris", { db: { "tasks/a"
 });
 test("première visite, adresse refusée par le serveur : expliquée, puis reprise", { login: false, db: { "tasks/a": task("Dossier") } }, async ({ page, main, ctx, server, refresh, kind }) => {
   await main.getByLabel("Mot de passe").waitFor(); server.use(undefined, "https://autre.exemple"); await page.reload();
-  await see(main, `Le serveur refuse cette adresse. Dans sa configuration, PUBLIC_URL doit être exactement ${server.url}.`); await page.screenshot({ path: `tests/captures/adresse-refusee-390-${kind}.png` });
+  await see(main, `Le serveur refuse cette adresse. PUBLIC_URL doit être exactement ${server.url} dans sa configuration.`); await page.screenshot({ path: `tests/captures/adresse-refusee-390-${kind}.png` });
   server.use(); await refresh(); await main.getByLabel("Mot de passe").waitFor(); await ctx.addCookies([server.cookie]); await refresh(); await see(main, "Dossier");
 });
 test("adresse refusée ensuite : données visibles, modification gardée puis envoyée", { hash: "#taches", db: { "tasks/a": task("Dossier") } }, async ({ page, main, state, server, refresh, data, kind }) => {

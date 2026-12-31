@@ -17,7 +17,7 @@ export function statusText({ state, pending, lastSync }, tried) {
 export function problemText(state, { origin, protocol, hostname }) {
   if (state !== "refused") return "Impossible de joindre le serveur. Vérifie ton réseau, l'app continue d'essayer.";
   if (protocol === "http:" && hostname !== "localhost") return "Ouvre l'app avec son adresse en https.";
-  return `Le serveur refuse cette adresse. Dans sa configuration, PUBLIC_URL doit être exactement ${origin}.`;
+  return `Le serveur refuse cette adresse. PUBLIC_URL doit être exactement ${origin} dans sa configuration.`; // pas de point collé à l'adresse : il serait recopié avec
 }
 
 // « à 08:00 », avec le jour si ce n'est pas aujourd'hui.

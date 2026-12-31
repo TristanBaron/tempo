@@ -21,7 +21,7 @@ test("premier écran : pourquoi rien n'est arrivé", () => {
   const why = (state, page) => problemText(state, new URL(page));
   assert.equal(why("offline", "https://tempo.exemple/"), "Impossible de joindre le serveur. Vérifie ton réseau, l'app continue d'essayer.");
   for (const page of ["https://tempo.exemple", "https://tempo.exemple:8443", "http://localhost:8080"])
-    assert.equal(why("refused", page + "/#repas"), `Le serveur refuse cette adresse. Dans sa configuration, PUBLIC_URL doit être exactement ${page}.`);
+    assert.equal(why("refused", page + "/#repas"), `Le serveur refuse cette adresse. PUBLIC_URL doit être exactement ${page} dans sa configuration.`);
   for (const page of ["http://tempo.exemple/", "http://localhost.exemple:8080/"]) assert.equal(why("refused", page), "Ouvre l'app avec son adresse en https.");
 });
 test("moment d'une lecture", () => {
