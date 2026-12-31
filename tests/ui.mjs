@@ -501,6 +501,10 @@ test("critères incomplets : les écrans s'ouvrent, et on peut les remplir", { h
 test("matériel vide refusé", { hash: "#reglages", db: slow }, async ({ page, main, dialog, btn, data }) => {
   await btn("Modifier", main).click(); await dialog.getByLabel("Matériel").fill(" , "); await btn("Enregistrer", dialog).click(); await told(page, "Indique au moins un appareil de cuisine."); assert.deepEqual((await data())["settings/meals"].equipment, ["four"]);
 });
+test("message affiché avant une fenêtre : il n'y entre pas", { hash: "#reglages", db: slow, courses: () => {} }, async ({ page, main, dialog, btn }) => {
+  const note = page.locator("#toast"); await btn("Actualiser", main).click(); await see(note, "Cours actualisés."); await btn("Noter mon poids", main).click(); await dialog.waitFor(); assert.equal(await note.textContent(), "");
+  await dialog.getByLabel("Poids").fill("7"); await btn("Enregistrer", dialog).click(); await told(page, "Vérifie le poids saisi.");
+});
 test("aucune trace de la génération dans l'app", { hash: "#repas", db: { "settings/meals": settings } }, async ({ page, main }) => {
   await see(main, /Pas encore de menus/); assert.equal(await page.getByRole("button", { name: /Générer|Compléter|Changer ce plat/ }).count(), 0);
 });
