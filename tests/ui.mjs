@@ -369,11 +369,12 @@ test("date illisible déjà enregistrée : l'écran s'affiche et la tâche se co
   await until(async () => (await data())["tasks/a"].due === "2027-01-06", "date corrigée"); await see(main, "6 janv.");
 });
 test("année mal tapée : refusée partout où une date se saisit", { hash: "#taches", db: { ...w1, "tasks/b": { title: "Autre tâche", due: null, done: false, createdAt: 2 } } }, async ({ page, main, dialog, btn, data }) => {
-  const wrong = input => input.evaluate(e => { e.value = "20270-01-05"; }), rows = async type => Object.entries(await data()).filter(([p]) => p.startsWith(type)).map(([, d]) => [d.title, d.due]);
-  await see(main, "Autre tâche"); await page.getByLabel("Nouvelle tâche").fill("Mal datée"); await wrong(page.locator("#quick-due")); await btn("Ajouter").click(); assert.equal(await page.getByLabel("Nouvelle tâche").inputValue(), "Mal datée");
-  await btn("Modifier « Autre tâche »", main).click(); await wrong(dialog.getByLabel("Date, facultative")); await btn("Enregistrer", dialog).click(); await btn("Annuler", dialog).click();
+  // Sans limites sur le champ : c'est le contrôle de l'app qui est essayé, pas celui du navigateur.
+  const wrong = input => input.evaluate(e => { e.removeAttribute("max"); e.value = "20270-01-05"; }), refused = () => told(page, "Vérifie la date saisie."), rows = async type => Object.entries(await data()).filter(([p]) => p.startsWith(type)).map(([, d]) => [d.title, d.due]);
+  await see(main, "Autre tâche"); await page.getByLabel("Nouvelle tâche").fill("Mal datée"); await wrong(page.locator("#quick-due")); await btn("Ajouter").click(); await refused(); assert.equal(await page.getByLabel("Nouvelle tâche").inputValue(), "Mal datée");
+  await btn("Modifier « Autre tâche »", main).click(); await wrong(dialog.getByLabel("Date, facultative")); await btn("Enregistrer", dialog).click(); await refused(); await btn("Annuler", dialog).click();
   assert.deepEqual(await rows("tasks/"), [["Autre tâche", null]]);
-  await page.evaluate(() => (location.hash = "sport")); await btn("Planifier", main).click(); await wrong(dialog.getByLabel("Jour")); await btn("Enregistrer", dialog).click(); await btn("Annuler", dialog).click(); assert.deepEqual(await rows("sessions/"), []);
+  await page.evaluate(() => (location.hash = "sport")); await btn("Planifier", main).click(); await wrong(dialog.getByLabel("Jour")); await btn("Enregistrer", dialog).click(); await refused(); await btn("Annuler", dialog).click(); assert.deepEqual(await rows("sessions/"), []);
 });
 test("repas déplacé vers un jour vide : un seul plat, des courses justes", { hash: "#repas", db: { "settings/meals": settings, ...weekDocs([meal("2027-01-05", "soir")]) } }, async ({ page, main, dialog, btn, data }) => {
   await btn(/soir2027-01-05/, main).click(); await dialog.getByLabel("Déplacer vers").selectOption("2027-01-07"); await dialog.waitFor({ state: "detached" });
