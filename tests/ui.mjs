@@ -463,6 +463,11 @@ test("répétition arrêtée : la séance faite reste, même cochée ailleurs en
   await btn("Haut du corps, mardi 5 janvier", main).click(); await btn("Déplacer", dialog).waitFor(); assert.equal(await btn("Arrêter la répétition", dialog).count(), 0); await btn("Fermer", dialog).click();
   await btn("Semaine suivante").click(); await see(main, "Aucune séance cette semaine.");
 });
+test("vieille tâche cochée : en tête des tâches faites", { hash: "#taches", db: { ...Object.fromEntries(Array.from({ length: 25 }, (_, i) => [`tasks/f${i}`, task("Faite " + i, { done: true, createdAt: 100 + i })])), "tasks/a": task("Rendre le livre", { due: null }) } }, async ({ main, data }) => {
+  const book = main.getByRole("checkbox", { name: "Rendre le livre" }); await book.check(); await until(async () => (await data())["tasks/a"].done, "tâche faite");
+  assert.deepEqual((await main.locator(".check.done label").allInnerTexts()).slice(0, 2), ["Rendre le livre", "Faite 24"]); assert.equal((await data())["tasks/a"].doneAt, Date.parse(NOW));
+  await book.uncheck(); await see(main, "Sans date"); assert.deepEqual([(await data())["tasks/a"].done, (await data())["tasks/a"].doneAt], [false, null]);
+});
 test("aucune trace de la génération dans l'app", { hash: "#repas", db: { "settings/meals": settings } }, async ({ page, main }) => {
   await see(main, /Pas encore de menus/); assert.equal(await page.getByRole("button", { name: /Générer|Compléter|Changer ce plat/ }).count(), 0);
 });
