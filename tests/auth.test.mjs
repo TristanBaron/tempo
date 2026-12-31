@@ -133,7 +133,7 @@ test("la clé des menus n'ouvre pas de session, et reste acceptée pendant un bl
   const app = http.createServer(createApp({ db, publicUrl: SITE, menusKey: key })).listen(0, "127.0.0.1");
   await once(app, "listening"); t.after(() => { app.closeAllConnections(); app.close(); });
   const call = path => fetch(`http://127.0.0.1:${app.address().port}${path}`, { method: "POST", body: "x", headers: { "X-Tempo-Key": key, Origin: SITE } });
-  assert.equal((await call("/api/essai")).status, 200);
+  assert.equal((await call("/api/menus")).status, 400); // la clé passe, le contenu « x » non
   assert.equal((await call("/api/logout-all")).status, 401);
 });
 test("mot de passe : 12 caractères au moins, le changer ferme les sessions", async t => {

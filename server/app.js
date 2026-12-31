@@ -1,7 +1,7 @@
 // Routes HTTP et contrôles d'accès.
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createAuth } from "./auth.js";
-import { clientIp, HttpError, readBody, readJson, reply } from "./http.js";
+import { clientIp, HttpError, readJson, reply } from "./http.js";
 import { createMenus } from "./menus.js";
 import { sendFile } from "./static.js";
 
@@ -52,8 +52,6 @@ export function createApp({ db, courses, site, publicUrl, menusKey, secureCookie
   };
   const routes = {
     "/api/health": { GET: ["public", () => ({ ok: true })] },
-    // Essai de liaison avec la tâche Claude, à retirer après le premier envoi réussi.
-    "/api/essai": { POST: ["key", async req => ({ recu: (await readBody(req, MAX_BODY)).length })] },
     ...(auth && {
       "/api/login": { POST: ["page", async (req, res) => {
         const body = await readJson(req, MAX_LOGIN);

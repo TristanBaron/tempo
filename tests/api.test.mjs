@@ -60,7 +60,7 @@ test("synchronisation : contenu invalide", async t => {
 test("liste complète des routes et de leur accès", async t => {
   const { app } = await start(t);
   assert.deepEqual(app.access.toSorted(), [
-    "GET /api/health public", "GET /api/menus key", "POST /api/courses session", "POST /api/essai key", "POST /api/login page", "POST /api/logout page", "POST /api/logout-all session", "POST /api/menus key", "POST /api/sync session",
+    "GET /api/health public", "GET /api/menus key", "POST /api/courses session", "POST /api/login page", "POST /api/logout page", "POST /api/logout-all session", "POST /api/menus key", "POST /api/sync session",
   ]);
 });
 test("sans session, rien n'est lisible ni modifiable", async t => {
