@@ -89,6 +89,7 @@ export function openForm(title, fields, onSubmit) {
   });
   const read = () => Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.type === "checkbox" ? i.checked : i.type === "number" ? i.valueAsNumber : i.value.trim()]));
   const before = read(), save = h("button", { className: "primary" }, "Enregistrer");
+  for (const f of fields) if (f.type === "date") before[f.name] = f.value ?? ""; // illisible, le navigateur l'a vidée : c'est déjà un changement
   const token = openDialog(h("h2", {}, title), h("form", {
     onsubmit: async e => {
       e.preventDefault();

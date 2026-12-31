@@ -525,6 +525,12 @@ test("date d'une nouvelle tâche : champ reconnaissable au doigt, même vide", {
 test("date d'une nouvelle tâche : pas de dessin en plus à la souris", { hash: "#taches", db: { "tasks/a": task("Dossier") } }, async ({ page, main }) => {
   await see(main, "Dossier"); assert.equal(await page.locator("#quick .icon").isVisible(), false);
 });
+test("date illisible : enregistrer sans y toucher l'efface", { hash: "#taches", db: { "tasks/a": task("Vieille erreur", { due: "2027-02-31" }) } }, async ({ page, main, dialog, btn, data }) => {
+  await btn("Modifier « Vieille erreur »", main).click(); const due = dialog.getByLabel("Date, facultative");
+  if (await due.evaluate(e => e.value)) { await btn("Enregistrer", dialog).click(); await told(page, "Vérifie la date saisie."); await due.fill(""); } // ce navigateur l'affiche telle quelle
+  await btn("Enregistrer", dialog).click(); await dialog.waitFor({ state: "detached" });
+  await see(main, "Sans date"); assert.equal((await data())["tasks/a"].due, null);
+});
 test("aucune trace de la génération dans l'app", { hash: "#repas", db: { "settings/meals": settings } }, async ({ page, main }) => {
   await see(main, /Pas encore de menus/); assert.equal(await page.getByRole("button", { name: /Générer|Compléter|Changer ce plat/ }).count(), 0);
 });
