@@ -104,7 +104,7 @@ test("journée entière au changement d'heure : un seul jour ; événement sans 
   const w = world(t, ics("BEGIN:VEVENT\r\nUID:h\r\nDTSTART;VALUE=DATE:20270328\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:k\r\nDTSTART;VALUE=DATE:20271031\r\nEND:VEVENT\r\n", vevent("m", ";VALUE=DATE:20270107", ";VALUE=DATE:20270107"))); await w.courses.read();
   assert.deepEqual(seen(w).map(x => x.slice(11)), ["2027-01-07 -", "2027-03-28 -", "2027-10-31 -"]);
   const big = world(t, ics(vevent("x", ";VALUE=DATE:00010101", ";VALUE=DATE:99990101"))), begun = Date.now(); await big.courses.read();
-  assert.equal(seen(big).length, 28 + 500); assert.ok(Date.now() - begun < 3000);
+  assert.equal(seen(big).length, 2 + 28 + 500); assert.ok(Date.now() - begun < 3000); // mercredi : deux jours depuis lundi
 });
 test("durée à la place de la fin : bonne heure de fin", async t => {
   const w = world(t, ics("BEGIN:VEVENT\r\nUID:d\r\nDTSTART:20270107T080000Z\r\nDURATION:PT3H\r\nEND:VEVENT\r\n")); await w.courses.read(); assert.deepEqual(seen(w), ["2027-01-04 2027-01-07 09:00-12:00"]);
@@ -157,4 +157,8 @@ test("cours terminé corrigé après coup, même identifiant : remplacé, pas d�
   assert.deepEqual(await read(w, "06T12:15", course("a", "20270106", "09").replace("T094500Z", "T103000Z"), b), ["2027-01-06 10:15-11:30", after]);
   assert.deepEqual(await read(w, "06T12:30", course("a", "20270106", "09").replace("Anglais", "Espagnol"), b), ["2027-01-06 10:15-10:45", after]);
   assert.deepEqual(await read(w, "06T12:45", course("a", "20270108"), b), [after, "2027-01-08 09:15-09:45"]);
+});
+test("installation un dimanche : la plus ancienne semaine visible dans l'app est complète, du lundi au dimanche", async t => {
+  const days = ["20261206", "20261207", "20261213", "20270110"].map(d => course(d, d)), long = vevent("long", ";VALUE=DATE:20261101", ";VALUE=DATE:20261209");
+  assert.deepEqual(await read(world(t), "10T12:00", ...days, long), ["2026-12-07 09:15-09:45", "2026-12-07 -", "2026-12-08 -", "2026-12-13 09:15-09:45", "2027-01-10 09:15-09:45"]);
 });

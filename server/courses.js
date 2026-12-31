@@ -3,7 +3,8 @@ import { parseCourse } from "../app/js/courses.js";
 import { addDays, mondayOf, parisParts, todayParis } from "../app/js/dates.js";
 import { parseIcs } from "./ics.js";
 
-const HORIZON = 500, PAST = 28; // jours suivis, et jours passés consultables dans l'app
+const HORIZON = 500, PAST = 28; // jours suivis, et jours consultables avant la semaine en cours
+const firstDay = today => addDays(mondayOf(today), -PAST); // lundi de la plus ancienne semaine visible dans l'app
 const PAUSE = 60e3;
 
 // Message prévu pour l'écran : jamais le lien, qui donne accès à l'emploi du temps.
@@ -39,7 +40,7 @@ function parse(text) {
 // Un cours par jour : un événement de plusieurs jours apparaît sur chacun, dans la limite des jours suivis.
 function toCourses(e, today) {
   const from = parisParts(new Date(e.start)), to = parisParts(new Date(Math.max(e.start, e.end)));
-  const end = e.end > e.start ? todayParis(new Date(e.end - 1)) : from.date, first = addDays(today, -PAST), last = addDays(today, HORIZON), out = [];
+  const end = e.end > e.start ? todayParis(new Date(e.end - 1)) : from.date, first = firstDay(today), last = addDays(today, HORIZON), out = [];
   for (let date = from.date < first ? first : from.date; date <= end && date < last; date = addDays(date, 1)) {
     const start = date === from.date ? from.time : "00:00", stop = date === to.date ? to.time : "";
     const at = time => (e.allDay || (start === "00:00" && !stop) ? { date } : { dateTime: `${date}T${time}` }); // jour couvert en entier
@@ -56,7 +57,7 @@ const uid = c => c.id.replace(/#\d+$/, "");
 // Ce qui est à venir suit le calendrier. Les cours passés restent, ceux d'aujourd'hui compris ; il complète seulement les jours vides.
 function merge(known, received, today, time) {
   const over = known.filter(c => c.date === today && c.end && c.end <= time);
-  const filled = new Set(known.map(c => c.date)), first = addDays(today, -PAST), last = addDays(today, HORIZON);
+  const filled = new Set(known.map(c => c.date)), first = firstDay(today), last = addDays(today, HORIZON);
   const next = received.filter(c => c.date >= first && c.date < last && (c.date >= today || !filled.has(c.date)));
   if (!next.some(c => c.date >= today) && known.some(c => c.date >= today && !over.includes(c))) throw new ReadError("Calendrier reçu vide : derniers cours conservés.");
   // Un cours nouveau dont l'identifiant est connu a été déplacé : il remplace la dernière séance de cet identifiant sortie du calendrier, donc à venir plutôt que finie.
