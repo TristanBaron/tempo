@@ -391,6 +391,7 @@ for (const width of [390, 1280]) test(`message d'erreur lisible dans la fenêtre
   await page.screenshot({ path: `tests/captures/message-${width}.png` });
   await btn("Annuler", dialog).click(); await until(async () => (await page.locator("#toast").textContent()) === "", "message effacé avec la fenêtre");
   await btn("Modifier", main).click(); await dialog.getByLabel("Cible par jour").fill("2000"); await btn("Enregistrer", dialog).click(); await told(page, /La cible doit être au moins égale au minimum, 2\s500 kcal/);
+  const save = await btn("Enregistrer", dialog).boundingBox(); assert.ok(save.y + save.height <= 800, "bouton poussé hors de l'écran par le message");
 });
 test("restes avant la cuisson : refus lisible dans la recette", { hash: "#repas", db: { ...db0, "meals/2027-01-07_soir": meal("2027-01-07", "soir", { batchOf: "2027-01-05_soir", ingredients: [] }) } }, async ({ page, main, dialog, btn }) => {
   await btn(/soir2027-01-05/, main).click(); await dialog.getByLabel("Déplacer vers").selectOption("2027-01-08"); await told(page, /tu mangerais les restes/);

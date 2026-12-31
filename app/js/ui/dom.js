@@ -57,8 +57,8 @@ let timer;
 const show = message => { clearTimeout(timer); note.textContent = message; };
 export function toast(message) {
   show(message);
-  // Dans une fenêtre, le message reste jusqu'à la correction ou la fermeture.
-  if (dialog.open) note.scrollIntoView({ block: "nearest" }); else timer = setTimeout(show, 6000, "");
+  // Dans une fenêtre, le message reste jusqu'à la correction ou la fermeture. Les boutons, poussés plus bas, restent visibles.
+  if (dialog.open) for (const e of [note.nextElementSibling, note]) e?.scrollIntoView({ block: "nearest" }); else timer = setTimeout(show, 6000, "");
 }
 dialog.addEventListener("input", () => show(""));
 dialog.addEventListener("close", () => { if (!dialog.open) { show(""); document.body.append(note); } });
