@@ -278,6 +278,18 @@ test("enregistrement impossible sur l'appareil : signalé, saisie rendue", { has
   await page.getByLabel("Nouvelle tâche").fill("X"); await page.keyboard.press("Enter"); await told(page, /Stockage plein/);
   assert.equal(await page.getByLabel("Nouvelle tâche").inputValue(), "X"); assert.equal(await main.getByRole("checkbox").count(), 0);
 });
+test("stockage plein annoncé par la demande : dit clairement, saisie rendue", { hash: "#taches" }, async ({ page, main, data }) => {
+  await data(); await page.evaluate(() => {
+    // Demande vraiment refusée, sa clé est déjà prise : seul le nom de l'erreur est remplacé.
+    const { add } = IDBObjectStore.prototype; IDBObjectStore.prototype.add = function (op) { add.call(this, op, 1); return add.call(this, op, 1); };
+    for (const { prototype } of [IDBRequest, IDBTransaction]) {
+      const { get } = Object.getOwnPropertyDescriptor(prototype, "error");
+      Object.defineProperty(prototype, "error", { get() { const e = get.call(this); return e?.name === "ConstraintError" ? new DOMException("plein", "QuotaExceededError") : e; } });
+    }
+  });
+  await page.getByLabel("Nouvelle tâche").fill("X"); await page.keyboard.press("Enter"); await told(page, "Stockage plein : modification non enregistrée.");
+  assert.equal(await page.getByLabel("Nouvelle tâche").inputValue(), "X"); assert.equal(await main.getByRole("checkbox").count(), 0);
+});
 test("autre appareil : tâche visible en 30 secondes, saisie conservée", { hash: "#taches", install: true }, async ({ page, main, server, state }) => {
   await until(async () => /À jour/.test(await state.innerText()), "à jour"); await page.getByLabel("Nouvelle tâche").pressSequentially("Ache");
   server.db.write([{ type: "put", path: "tasks/z", data: task("Depuis le PC") }]); await page.clock.runFor(31e3); await see(main, "Depuis le PC");

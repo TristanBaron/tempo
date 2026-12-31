@@ -35,7 +35,8 @@ export async function openLocal() {
     catch { db = await connect(); tx = start(); } // Le navigateur peut couper la connexion en arrière-plan.
     const done = new Promise((ok, no) => {
       tx.oncomplete = ok;
-      tx.onabort = tx.onerror = () => no(tx.error ?? new Error("Enregistrement local interrompu."));
+      // Pas onerror : il arrive avant, quand tx.error ne dit pas encore si le stockage est plein.
+      tx.onabort = () => no(tx.error ?? new Error("Enregistrement local interrompu."));
     });
     const [result] = await Promise.all([work(tx.objectStore("docs"), tx.objectStore("ops"), tx.objectStore("meta")), done]);
     return result;
