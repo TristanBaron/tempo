@@ -4,6 +4,7 @@ import { memoryLocal, openLocal } from "./local.js";
 import { httpSend, openStore } from "./store.js";
 import { button, checkDate, closeDialog, empty, toast } from "./ui/dom.js";
 import { icon } from "./ui/icons.js";
+import { remember } from "./ui/keep.js";
 import { endSession, loginScreen, openLogin } from "./ui/login.js";
 import * as meals from "./ui/meals.js";
 import * as settings from "./ui/settings.js";
@@ -46,7 +47,9 @@ function renderStatus() {
   line.replaceChildren(...(status?.state === "login" && tried ? [button(ask, () => openLogin(signedIn)), rest ?? ""] : [text]));
 }
 
-function render() {
+const look = el => el.innerHTML.replace(/\b[cg]\d+\b/g, ""); // les dessins sont renumérotés à chaque affichage (art.js)
+// idle : rien n'a été reçu ni touché, seule l'heure a pu changer.
+function render({ idle } = {}) {
   const { tab, monday } = state, root = $("screen");
   $("title").textContent = tab === "aujourdhui" ? capital(formatDay(state.today)) : tab === "taches" ? "Tâches" : tab === "reglages" ? "Réglages"
     : `${formatDay(monday, { day: "numeric", month: monday.slice(0, 7) === addDays(monday, 6).slice(0, 7) ? undefined : "short" })} au ${formatDay(addDays(monday, 6), { day: "numeric", month: "long" })}`;
@@ -66,12 +69,12 @@ function render() {
     return;
   }
   if (unknown()) return root.replaceChildren(empty(tried ? "Impossible de joindre le serveur. Vérifie ton réseau, l'app continue d'essayer." : "Chargement…"));
-  const focused = root.contains(document.activeElement) ? document.activeElement.id : "";
-  const places = tab === shownTab ? [...root.querySelectorAll("[data-row]")].map(e => [e.dataset.row, e.scrollLeft]) : [];
+  const next = document.createElement("div"), restore = tab === shownTab && remember(root);
+  screens[tab].render(next, state, actions);
+  if (idle && look(next) === look(root)) return; // ne pas couper un appui ou un défilement pour rien
   shownTab = tab;
-  screens[tab].render(root, state, actions);
-  for (const [row, left] of places) if (left) root.querySelector(`[data-row="${row}"]`)?.scrollTo({ left, behavior: "instant" });
-  if (focused) $(focused)?.focus({ preventScroll: true });
+  root.replaceChildren(...next.childNodes);
+  if (restore) restore();
 }
 
 const actions = {
@@ -193,7 +196,7 @@ addEventListener("hashchange", route);
 function tick() {
   const date = todayParis();
   if (date === state.today) {
-    if (["aujourdhui", "semaine"].includes(state.tab)) render(); // avancement du moment
+    if (["aujourdhui", "semaine"].includes(state.tab)) render({ idle: true }); // avancement du moment
     return;
   }
   const before = daysBetween(mondayOf(state.today), state.today), wasCurrent = state.monday === mondayOf(state.today);

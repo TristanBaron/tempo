@@ -444,6 +444,19 @@ test("depuis l'accueil, tout ouvre la semaine en cours", { hash: "#semaine", db:
   await btn(/vendredi 8 janvier/, main).click(); await home(); await btn("Ma semaine", main).click(); await see(title, "4 au 10 janvier"); assert.equal(await btn(/mardi 5 janvier/, main).getAttribute("aria-current"), "date");
   await home(); await main.locator("a.tile[href='#courses']").click(); await see(title, "4 au 10 janvier"); await see(main, "Épicerie");
 });
+test("liste dépliée et élément choisi gardés quand les données changent", { hash: "#reglages", db: weighings }, async ({ page, main, dialog, btn, other }) => {
+  await main.getByText("Pesées plus anciennes").click(); await btn("Supprimer la pesée du jeudi 10 décembre", main).focus();
+  await other("weights/2027-01-04", { kg: 90 }); await see(main, "90 kg");
+  assert.equal(await main.locator("details[open]").count(), 1); assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Supprimer la pesée du jeudi 10 décembre");
+  await btn("Supprimer la pesée du jeudi 10 décembre", main).click(); await btn("Supprimer", dialog).click(); await dialog.waitFor({ state: "detached" }); await until(async () => !(await main.getByText("jeudi 10 décembre").count()), "pesée supprimée"); assert.equal(await main.locator("details[open]").count(), 1);
+});
+test("points à vérifier : restent dépliés", { hash: "#repas", db: { ...db0, "meals/2027-01-05_soir": meal("2027-01-05", "soir", { kcal: 20 }) } }, async ({ main, other }) => {
+  await main.locator("summary").click(); await other("meals/2027-01-06_soir", meal("2027-01-06", "soir", { title: "Plat du PC" })); await see(main, "Plat du PC"); assert.equal(await main.locator("details[open]").count(), 1);
+});
+test("rien de nouveau : l'accueil n'est pas redessiné toutes les 30 secondes", { db: db0, install: true }, async ({ page, main, state }) => {
+  await until(async () => /À jour/.test(await state.innerText()), "à jour"); await main.locator("button.card").first().focus(); const card = () => page.evaluate(() => (document.querySelector("main").firstElementChild.same ??= Math.random()));
+  const before = await card(); await page.clock.runFor(31e3); assert.equal(await card(), before); assert.match(await page.evaluate(() => document.activeElement.className), /card/);
+});
 test("aucune trace de la génération dans l'app", { hash: "#repas", db: { "settings/meals": settings } }, async ({ page, main }) => {
   await see(main, /Pas encore de menus/); assert.equal(await page.getByRole("button", { name: /Générer|Compléter|Changer ce plat/ }).count(), 0);
 });
