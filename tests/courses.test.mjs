@@ -14,6 +14,9 @@ for (const [title, type, subject] of [
   ["TD - GI2 INFO UE3 POO & Algorithmes & Structure données 1 G01", "TD", "POO & Algorithmes & Structure données 1"],
   ["TD - GI2 INFO Anglais GP1 bis", "TD", "Anglais"],
   ["TD - GI2 INFO Projet S5 - G01/2", "TD", "Projet S5"],
+  ["TD - GI2 INFO Projet S5 G3", "TD", "Projet S5"],
+  ["TD - GI2 INFO Santé et sécuritéau travail GI2 S3 G3 bis", "TD", "Santé et sécurité au travail"],
+  ["Santé et sécuritéau travail GI2 S3 G3 bis", "Autre", "Santé et sécurité au travail"],
   ["Forum des entreprises", "Autre", "Forum des entreprises"],
 ]) test("titre : " + title, () => {
   const c = parseCourse(ev({ summary: title }));

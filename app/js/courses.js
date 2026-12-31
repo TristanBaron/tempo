@@ -22,12 +22,15 @@ export function courseWeek(docs, status, monday) {
   };
 }
 
+// Groupe en fin de titre, parfois précédé de la classe et du semestre : « GI2 S3 G3 bis ».
+const GROUP = /[\s-]+(?:[A-Z]{2,4}\d\s+(?:S\d+\s+)?)?(?:G\d+(?:\/\d+)?|GP\d+)(?:\s+bis)?$/;
+// Espace perdue par l'emploi du temps : « sécuritéau travail ».
+const GLUED = /(\p{Ll}té)(aux?|du|des?|et|en)(?=\s)/gu;
+
 export function parseCourse(event) {
   const title = event.summary?.trim() || "Cours";
   const match = title.match(/^(CM|TD|TP)\s*-\s*(.+)$/);
-  const subject = match
-    ? match[2].replace(/^[A-Z]{2,4}\d\s+[A-Z]{3,5}\s+/, "").replace(/^UE\d+\s+/, "").replace(/[\s-]+(G\d+(\/\d+)?|GP\d+(\s+bis)?)$/, "")
-    : title;
+  const subject = (match ? match[2].replace(/^[A-Z]{2,4}\d\s+[A-Z]{3,5}\s+/, "").replace(/^UE\d+\s+/, "") : title).replace(GROUP, "").replace(GLUED, "$1 $2");
   const lines = (event.description ?? "").replace(/<[^>]*>/g, "\n").split("\n").map(l => l.trim());
   const start = moment(event.start);
   return {
