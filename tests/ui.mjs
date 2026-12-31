@@ -486,6 +486,14 @@ test("minimum relevé sur un autre appareil : la cible est comparée au nouveau"
   await btn("Modifier", main).click(); await dialog.getByLabel("Cible par jour").fill("3100"); await other("settings/meals", { ...settings, kcalMin: 3200, kcalTarget: 3400 }); await see(main, /3\s200 minimum/);
   await btn("Enregistrer", dialog).click(); await told(page, /au moins égale au minimum, 3\s200 kcal/); assert.equal((await data())["settings/meals"].kcalTarget, 3400);
 });
+test("barre du bas entière sur un très petit écran", { width: 320, db: db0 }, async ({ page }) => {
+  for (const tab of ["aujourdhui", "semaine", "repas", "sport", "taches"]) {
+    await page.evaluate(h => (location.hash = h), tab); await page.locator(`nav a[href='#${tab}'][aria-current]`).waitFor();
+    const nav = await page.locator("nav").boundingBox(), links = await page.locator("nav a").evaluateAll(l => l.map(e => e.getBoundingClientRect().toJSON()));
+    assert.ok(nav.x >= 4 && nav.x + nav.width <= 316, `${tab} : barre de ${nav.x} à ${nav.x + nav.width}`); assert.ok(links.every(l => l.width >= 44 && l.height >= 44 && l.x >= nav.x && l.right <= nav.x + nav.width), tab);
+    if (tab === "semaine") await page.screenshot({ path: "tests/captures/barre-320.png" });
+  }
+});
 test("aucune trace de la génération dans l'app", { hash: "#repas", db: { "settings/meals": settings } }, async ({ page, main }) => {
   await see(main, /Pas encore de menus/); assert.equal(await page.getByRole("button", { name: /Générer|Compléter|Changer ce plat/ }).count(), 0);
 });

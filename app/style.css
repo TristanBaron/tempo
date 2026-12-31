@@ -148,6 +148,7 @@ dialog ol{padding-inline-start:24px;line-height:1.55}dialog li+li{margin-top:10p
 #toast:empty{display:none}
 dialog #toast{position:static;width:auto;max-width:none;margin:20px 0 -4px;padding:0;background:none;box-shadow:none;color:var(--bad)}
 @media(max-width:380px){nav a{min-width:50px;padding:0 13px}}
+@media(max-width:350px){nav{gap:0}nav a{min-width:44px;padding:0 8px}}
 @media(pointer:coarse){.scroller{display:none}}
 @media(min-width:700px){
   dialog{width:min(680px,calc(100vw - 48px));margin:auto;border-radius:26px}
