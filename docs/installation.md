@@ -48,9 +48,29 @@ Ce guide utilise TrueNAS, version 24.10 ou plus récente. Avec Docker Compose se
    | `REMPLACER_PAR_LE_LIEN` | Le lien iCal de l'emploi du temps |
    | `POOL` | Le nom du pool, comme à l'étape 1 |
 
-4. Placer un proxy HTTPS (nginx, par exemple) devant `http://IP_LOCALE_DU_SERVEUR:30095`.
+4. Placer un proxy HTTPS devant `http://IP_LOCALE_DU_SERVEUR:30095`. Avec nginx, adapter dans cette règle les deux adresses et les chemins du certificat :
 
-5. Ouvrir `/api/health` à l'adresse choisie. La réponse attendue est `{"ok":true}`.
+   ```nginx
+   server {
+       listen 443 ssl;
+       server_name ADRESSE_DE_TEMPO;
+       ssl_certificate /chemin/du/certificat.pem;
+       ssl_certificate_key /chemin/de/la/cle.pem;
+
+       location / {
+           proxy_pass http://IP_LOCALE_DU_SERVEUR:30095;
+           proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+       }
+   }
+   ```
+
+   Vérifier la règle avec `sudo nginx -t`, puis l'appliquer avec `sudo nginx -s reload`. Quel que soit le proxy :
+
+   - Transmettre l'adresse du visiteur dans `X-Forwarded-For`. Sans elle, tous les essais de connexion ratés comptent pour une seule adresse.
+   - Donner à l'app sa propre adresse. Un sous-dossier, comme `example.org/tempo`, ne marche pas.
+   - Ne pas ouvrir le port 30095 sur Internet : seul le proxy s'en sert.
+
+5. Ouvrir `/api/health` à l'adresse choisie. La réponse attendue est `{"ok":true}`. Sinon, voir [En cas de problème](#en-cas-de-problème).
 
 6. Choisir le mot de passe, de 12 caractères au moins. Dans TrueNAS : Apps > `tempo` > Workloads > icône Shell, puis :
 
@@ -77,8 +97,6 @@ Ce guide utilise TrueNAS, version 24.10 ou plus récente. Avec Docker Compose se
 
 Ces valeurs se règlent sur le serveur. Elles ne doivent jamais être ajoutées au dépôt.
 
-Le proxy doit transmettre l'adresse du visiteur dans `X-Forwarded-For`. Sans elle, tous les essais de connexion ratés comptent pour une seule adresse.
-
 ## Sur le téléphone
 
 L'adresse doit être en `https` : sans cela, le navigateur ne garde pas la connexion et refuse l'ouverture hors ligne.
@@ -103,4 +121,25 @@ Les données sont conservées dans tous les cas.
 
 Après un fork, l'automatisation publie l'image sous `ghcr.io/COMPTE/tempo`, avec le nom du compte **en minuscules**, comme Docker l'exige. Pour cela, copier aussi la branche `nas` au moment du fork (décocher « Copy the main branch only »), autoriser les workflows dans l'onglet Actions de la copie, puis envoyer une modification sur cette branche.
 
-L'image est privée au départ. La rendre publique dans ses réglages sur GitHub, ce qui est définitif, ou enregistrer un accès dans TrueNAS : Apps > Configuration > Sign-in to a Docker registry, avec `https://ghcr.io` et un jeton GitHub classique limité à `read:packages`.
+L'image est privée au départ. La rendre publique dans ses réglages sur GitHub, ce qui est définitif, ou enregistrer un accès dans TrueNAS : Apps > Configuration > Sign-in to a Docker registry, avec `https://ghcr.io` et un jeton GitHub classique limité à `read:packages`. Avec Docker Compose, le même jeton sert de mot de passe à `docker login ghcr.io`.
+
+## En cas de problème
+
+Le journal du serveur aide à trouver la cause. Dans TrueNAS : Apps > `tempo` > Workloads > icône View Logs. Avec Docker Compose : `docker compose logs tempo`. Si l'installation elle-même échoue, TrueNAS écrit la raison dans `/var/log/app_lifecycle.log`.
+
+Pour corriger la configuration : Apps > `tempo` > Edit dans TrueNAS. Avec Docker Compose, modifier le fichier, puis relancer `docker compose up -d`.
+
+| Ce qu'on voit | Cause | Que faire |
+|---|---|---|
+| L'installation échoue avec `manifest unknown` ou `not found` | L'étiquette de l'image n'existe pas | Vérifier la ligne `image` : `:nas`, ou le numéro d'une fabrication réussie |
+| L'installation échoue avec `denied`, `unauthorized` ou `403 Forbidden` | L'image est privée, ou son nom est mal écrit | Vérifier le nom. Pour une image privée, voir [Utiliser sa propre copie](#utiliser-sa-propre-copie) |
+| L'app ne démarre pas, et le journal contient `unable to open database file` | L'utilisateur 568 n'a pas accès au dossier des données | Vérifier le chemin dans `volumes`, puis relancer les commandes de l'étape 1. Si le dossier contient déjà des fichiers, utiliser `chown -R` |
+| nginx affiche `502 Bad Gateway` | Il ne joint pas le serveur | Vérifier que l'app est démarrée, puis l'adresse et le port dans `proxy_pass` |
+| « Le serveur refuse cette adresse. Dans sa configuration, PUBLIC_URL doit être exactement https://… » | `PUBLIC_URL` est mal recopié. Le journal le signale aussi : « Adresse refusée : "…" au lieu de "…" (PUBLIC_URL). » Un repère `ADRESSE_DE_TEMPO` oublié y apparaît dès le démarrage | Mettre dans `PUBLIC_URL` l'adresse donnée par le message |
+| « Aucun mot de passe n'est défini. » | Le mot de passe n'a pas encore été choisi | Suivre l'étape 6 |
+| « Lien des cours non configuré. » | `ICS_URL` est absent ou vide | Ajouter le lien iCal |
+| « Lien des cours invalide. » | `ICS_URL` contient encore `REMPLACER_PAR_LE_LIEN`, ou le début du lien manque | Recopier tout le lien, avec `https://` ou `webcal://` |
+| « Calendrier injoignable. » | Le site du calendrier est en panne, ou le serveur n'a pas accès à Internet | Ouvrir le lien dans un navigateur. S'il marche, vérifier le réseau du serveur |
+| « Lecture du calendrier impossible : code 404. », ou un autre code | Le site refuse le lien : il est mal recopié ou il a expiré | Vérifier le lien, ou en demander un nouveau |
+
+Une lecture ratée n'efface pas les cours déjà reçus. La suivante a lieu dans les 15 minutes, ou tout de suite avec Réglages > Mes cours > Actualiser.
