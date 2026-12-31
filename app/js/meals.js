@@ -81,8 +81,6 @@ export function validateWeek(all, settings, monday) {
   if (weekend.length > most) problems.push(`Week-end : ${weekend.length} plat${weekend.length > 1 ? "s" : ""} avec gluten ou lactose, maximum ${most}.`);
   return problems;
 }
-// Un manque de calories se signale ; le reste interdit d'enregistrer des menus proposés par Claude.
-export const isBlocking = problem => !/ kcal, sous le minimum/.test(problem);
 
 // Échange deux repas et renvoie seulement les documents à réécrire.
 export function swapMeals(meals, a, b) {
