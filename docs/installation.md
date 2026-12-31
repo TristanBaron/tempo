@@ -2,7 +2,7 @@
 
 Ce guide utilise TrueNAS, version 24.10 ou plus récente. Avec Docker Compose seul, le même fichier convient aussi : adapter le chemin des données, puis lancer `docker compose up -d`.
 
-> Le serveur gère la connexion par mot de passe, la synchronisation entre appareils, la lecture de l'emploi du temps et l'ouverture de l'app sans réseau. La réception des menus et les sauvegardes automatiques n'existent pas encore. Pour garder une copie des données, arrêter l'app, puis copier leur dossier.
+> Le serveur gère la connexion par mot de passe, la synchronisation entre appareils, la lecture de l'emploi du temps, la réception des menus et l'ouverture de l'app sans réseau. Les sauvegardes automatiques n'existent pas encore. Pour garder une copie des données, arrêter l'app, puis copier leur dossier.
 
 ## Installation
 
@@ -96,6 +96,18 @@ Ce guide utilise TrueNAS, version 24.10 ou plus récente. Avec Docker Compose se
 | `DATA_DIR` | Dossier des données dans le conteneur, `/data` par défaut |
 
 Ces valeurs se règlent sur le serveur. Elles ne doivent jamais être ajoutées au dépôt.
+
+## Menus de la semaine
+
+Une tâche planifiée de Claude compose les menus et les envoie à Tempo. Le serveur les contrôle et n'enregistre rien si une règle n'est pas respectée. Il n'utilise pas l'API de Claude.
+
+1. Dans Tempo, remplir Réglages > Critères des repas. Sans eux, le serveur refuse les menus.
+2. Sur claude.ai/code, ouvrir les réglages de l'environnement cloud, puis :
+   - **Network access** : choisir **Limited** et ajouter l'adresse de Tempo dans **Allowed domains**, sans `https://`.
+   - **Network secrets** > **Add secret** : la même adresse dans **Allowed websites**, `X-Tempo-Key` dans **Header name**, **Prefix** vide, et la valeur de `MENUS_KEY` dans **Value**. Claude ne voit pas cette clé. Ne pas la mettre dans les variables d'environnement, qu'il peut lire.
+3. Créer la tâche planifiée avec cet environnement et le texte de [`prompts/menus.md`](../prompts/menus.md), en remplaçant `ADRESSE_DE_TEMPO`.
+
+La clé permet de lire les critères, les séances de sport et les menus récents, et de remplir une semaine vide. Elle n'ouvre ni les tâches, ni les pesées, ni un menu déjà enregistré.
 
 ## Sur le téléphone
 

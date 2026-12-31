@@ -21,16 +21,17 @@ L'interface est en français et pensée d'abord pour le téléphone.
 
 ## État du projet
 
-Tempo est un projet personnel en cours de développement. L'app se connecte à son serveur, garde une copie des données sur l'appareil et envoie les modifications au retour du réseau. Il reste à recevoir les menus et à sauvegarder :
+Tempo est un projet personnel en cours de développement. L'app se connecte à son serveur, garde une copie des données sur l'appareil et envoie les modifications au retour du réseau. Il reste à changer un plat pour un autre et à sauvegarder :
 
 - [x] Image Docker testée et publiée automatiquement
 - [x] Connexion, stockage et synchronisation
 - [x] Installation sur téléphone et ouverture sans réseau
 - [x] Lecture de l'emploi du temps depuis un lien iCal
-- [ ] Réception de menus préparés par une tâche planifiée
+- [x] Réception de menus préparés par une tâche planifiée
+- [ ] Plats de remplacement
 - [ ] Sauvegardes et restauration
 
-**Les menus restent vides pour l'instant**, et il n'y a pas encore de sauvegarde automatique.
+Les menus restent vides tant que la [tâche planifiée](docs/installation.md#menus-de-la-semaine) n'est pas réglée. **Il n'y a pas encore de sauvegarde automatique.**
 
 ## Technique
 
