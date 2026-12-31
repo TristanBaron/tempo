@@ -604,6 +604,13 @@ test("dessin d'un cours : entier dans sa vignette, même dans un bloc haut ou co
   const cut = await main.locator(".block.cours .thumb").evaluateAll(list => list.map(t => { const r = t.getBoundingClientRect(); return [...t.querySelectorAll("svg > :not(defs):not([opacity='.05']):not([opacity='0.05'])")].filter(e => { const b = e.getBoundingClientRect(); return b.left < r.left - 1 || b.right > r.right + 1 || b.top < r.top - 1 || b.bottom > r.bottom + 1; }).length; }));
   assert.deepEqual(cut, [0, 0, 0, 0, 0]);
 });
+const LONG = "Programmation orientée objet, algorithmes et structures de données avancées", lesson = (i, end, name = LONG) => event("l" + i, { summary: `TD - GI2 INFO ${name} GP1`, location: i % 2 ? "E317 (Amphi)" : "E317", start: { dateTime: `2027-01-0${4 + i}T07:00:00Z` }, end: { dateTime: `2027-01-0${4 + i}T${end}:00Z` } });
+for (const [width, name] of [[375, "5 jours"], [375, "7 jours"], [1000, "7 jours"]]) test(`nom de cours trop long : coupé entre deux lignes, la salle reste visible, ${name} à ${width} px`, { hash: "#semaine", width, events: [lesson(0, "07:30"), lesson(1, "08:00"), lesson(2, "08:30"), lesson(3, "09:00"), lesson(4, "10:00", "Anglais")] }, async ({ page, main }) => {
+  await page.getByRole("button", { name }).click(); await see(main, "Anglais");
+  const list = await main.locator(".block.cours").evaluateAll(all => all.map(e => { const number = i => { const range = document.createRange(); range.setStart(i.firstChild, 0); range.setEnd(i.firstChild, 4); return range.getBoundingClientRect().right; }; const r = e.getBoundingClientRect(), i = e.querySelector(".info"), q = i.getBoundingClientRect(), b = e.querySelector("b"), lines = b.getBoundingClientRect().height / parseFloat(getComputedStyle(b).lineHeight);
+    return { room: q.height > 9 && q.width > 20 && number(i) <= q.right + .5 && q.bottom <= r.bottom && q.right <= r.right, lines, whole: Math.abs(lines - Math.round(lines)) < .06 && lines > .9 }; }));
+  assert.equal(list.length, 5); for (const [i, b] of list.entries()) assert.ok(b.room && b.whole, `${i} ${JSON.stringify(b)}`);
+});
 test("tâches sur téléphone : la date reste dans son cadre, même agrandie par l'appareil", { hash: "#taches", width: 375 }, async ({ page }) => {
   const due = page.locator("#quick-due"), box = l => l.boundingBox(); await due.waitFor();
   assert.equal(await due.evaluate(e => getComputedStyle(e).appearance), "none");
