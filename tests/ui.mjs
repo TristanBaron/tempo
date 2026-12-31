@@ -604,6 +604,14 @@ test("dessin d'un cours : entier dans sa vignette, même dans un bloc haut ou co
   const cut = await main.locator(".block.cours .thumb").evaluateAll(list => list.map(t => { const r = t.getBoundingClientRect(); return [...t.querySelectorAll("svg > :not(defs):not([opacity='.05']):not([opacity='0.05'])")].filter(e => { const b = e.getBoundingClientRect(); return b.left < r.left - 1 || b.right > r.right + 1 || b.top < r.top - 1 || b.bottom > r.bottom + 1; }).length; }));
   assert.deepEqual(cut, [0, 0, 0, 0, 0]);
 });
+test("tâches sur téléphone : la date reste dans son cadre, même agrandie par l'appareil", { hash: "#taches", width: 375 }, async ({ page }) => {
+  const due = page.locator("#quick-due"), box = l => l.boundingBox(); await due.waitFor();
+  assert.equal(await due.evaluate(e => getComputedStyle(e).appearance), "none");
+  await page.addStyleTag({ content: "#quick-due{width:calc(100% + 40px)!important}" });
+  const frame = page.locator("#quick div"), [f, b] = [await box(frame), await box(page.getByRole("button", { name: "Ajouter" }))];
+  assert.ok(f.x + f.width <= b.x && f.height >= 44 && Math.abs(f.y - b.y) < 1, JSON.stringify([f, b]));
+  assert.notEqual(await frame.evaluate(e => getComputedStyle(e).overflowX), "visible");
+});
 test("aucune trace de la génération dans l'app", { hash: "#repas", db: { "settings/meals": settings } }, async ({ page, main }) => {
   await see(main, /Pas encore de menus/); assert.equal(await page.getByRole("button", { name: /Générer|Compléter|Changer ce plat/ }).count(), 0);
 });

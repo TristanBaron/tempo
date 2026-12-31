@@ -12,6 +12,8 @@ button:disabled{opacity:.45;cursor:default}
 input:not([type=checkbox]),select,textarea{border:1px solid transparent;border-radius:14px;background:var(--raise);padding:9px 15px;width:100%}
 textarea{min-height:200px}
 input::placeholder{color:var(--soft)}
+/* Sans cela, l'iPhone donne à ces champs sa propre taille. */
+input:is([type=date],[type=time]){appearance:none;-webkit-appearance:none}input::-webkit-date-and-time-value{text-align:start}
 :focus-visible{outline:3px solid var(--white);outline-offset:3px}
 .icon{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .primary{background:var(--white);color:#111;font-weight:700}
@@ -33,7 +35,7 @@ h1{font-size:clamp(28px,7.500vw,38px);line-height:1.1;font-weight:700;letter-spa
 main,#quick{padding:18px var(--edge)}
 #quick{display:grid;grid-template-columns:1fr auto;gap:10px;padding-bottom:0;max-width:1100px}#quick-title{grid-column:1/-1}
 /* Un téléphone peut ne rien afficher dans un champ de date vide : un calendrier dit à quoi il sert. */
-#quick div{position:relative}#quick .icon{display:none;position:absolute;inset:0 auto 0 14px;margin-block:auto;color:var(--soft);pointer-events:none}
+#quick div{position:relative;min-height:44px;overflow:hidden;border-radius:14px;background:var(--raise)}#quick div:has(:focus-visible){outline:3px solid var(--white);outline-offset:3px}#quick .icon{display:none;position:absolute;inset:0 auto 0 14px;margin-block:auto;color:var(--soft);pointer-events:none}
 @media(pointer:coarse){#quick .icon{display:block}#quick-due{padding-left:48px}}
 
 .hero{position:relative;overflow-x:clip;margin:calc(-1*(110px + env(safe-area-inset-top))) calc(-1*var(--edge)) 30px;min-height:min(500px,68vh);display:flex;align-items:flex-end;padding:180px var(--edge) 6px;isolation:isolate}
