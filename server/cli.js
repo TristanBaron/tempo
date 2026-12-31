@@ -2,7 +2,10 @@
 import { createInterface } from "node:readline";
 import { Writable } from "node:stream";
 import { setPassword } from "./auth.js";
-import { openData } from "./data.js";
+import { listCopies, prepareRestore } from "./backup.js";
+import { dataDir, openData } from "./data.js";
+
+const copies = () => listCopies(dataDir).map(f => "  " + f).join("\n") || "  aucune pour l'instant";
 
 // Pose des questions sans afficher les réponses.
 async function askHidden(questions) {
@@ -28,6 +31,12 @@ const commands = {
     const db = openData();
     try { await setPassword(db, password); } finally { db.close(); }
     console.log("Mot de passe enregistré. Tous les appareils sont déconnectés.");
+  },
+  sauvegardes() { console.log("Copies disponibles :\n" + copies()); },
+  restaurer(name) {
+    if (!name) throw new Error("Indique la copie : node server/cli.js restaurer <fichier>\nCopies disponibles :\n" + copies());
+    prepareRestore(dataDir, name);
+    console.log(`Copie prête : ${name}. Redémarre l'app pour l'appliquer. D'ici là, rien ne change.`);
   },
 };
 

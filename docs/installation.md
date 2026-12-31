@@ -2,7 +2,7 @@
 
 Ce guide utilise TrueNAS, version 24.10 ou plus récente. Avec Docker Compose seul, le même fichier convient aussi : adapter le chemin des données, puis lancer `docker compose up -d`.
 
-> Le serveur gère la connexion par mot de passe, la synchronisation entre appareils, la lecture de l'emploi du temps, la réception des menus et l'ouverture de l'app sans réseau. Les sauvegardes automatiques n'existent pas encore. Pour garder une copie des données, arrêter l'app, puis copier leur dossier.
+> Le serveur gère la connexion par mot de passe, la synchronisation entre appareils, la lecture de l'emploi du temps, la réception des menus, l'ouverture de l'app sans réseau et une [copie des données chaque nuit](#sauvegardes).
 
 ## Installation
 
@@ -129,6 +129,32 @@ Pour figer une version, remplacer `nas` par un numéro de fabrication dans la co
 
 Les données sont conservées dans tous les cas.
 
+## Sauvegardes
+
+Chaque nuit après 3 h, le serveur copie toute la base dans le sous-dossier `sauvegardes` des données. Les 14 dernières copies sont gardées, une par jour, sous le nom `tempo-AAAA-MM-JJ.db`. Si l'app était arrêtée la nuit, la copie se fait au démarrage. Le journal l'annonce : « Sauvegarde faite : … ».
+
+Ces copies protègent d'une erreur ou d'une base abîmée, pas d'une panne des disques ni d'un dossier effacé, puisqu'elles sont au même endroit. Dans TrueNAS, ajouter une tâche d'instantanés périodiques sur le jeu de données qui contient le dossier, et si possible une copie vers un autre appareil. Elles contiennent les données personnelles de l'app : ne pas les partager.
+
+Pour revenir à une copie :
+
+1. Ouvrir le Shell de l'app, comme à l'étape 6 de l'installation, et choisir la copie :
+
+   ```bash
+   node server/cli.js sauvegardes
+   ```
+
+2. La préparer, avec son nom. Elle est contrôlée, et rien ne change encore :
+
+   ```bash
+   node server/cli.js restaurer tempo-AAAA-MM-JJ.db
+   ```
+
+3. Arrêter puis démarrer l'app. Le journal affiche « Restauration faite. »
+
+Tout ce qui a été enregistré après la copie disparaît de l'app, sauf les modifications faites hors ligne et pas encore envoyées. Les appareils rechargent tout d'eux-mêmes. Le mot de passe ne change pas, et un appareil déconnecté le reste.
+
+La base remplacée est gardée dans `sauvegardes`, sous le nom `avant-restauration-…`. La même commande permet d'y revenir. Elle n'est jamais effacée automatiquement.
+
 ## Utiliser sa propre copie
 
 Après un fork, l'automatisation publie l'image sous `ghcr.io/COMPTE/tempo`, avec le nom du compte **en minuscules**, comme Docker l'exige. Pour cela, copier aussi la branche `nas` au moment du fork (décocher « Copy the main branch only »), autoriser les workflows dans l'onglet Actions de la copie, puis envoyer une modification sur cette branche.
@@ -148,6 +174,7 @@ Pour corriger la configuration : Apps > `tempo` > Edit dans TrueNAS. Avec Docker
 | L'app ne démarre pas, et le journal contient `unable to open database file` | L'utilisateur 568 n'a pas accès au dossier des données | Vérifier le chemin dans `volumes`, puis relancer les commandes de l'étape 1. Si le dossier contient déjà des fichiers, utiliser `chown -R` |
 | nginx affiche `502 Bad Gateway` | Il ne joint pas le serveur | Vérifier que l'app est démarrée, puis l'adresse et le port dans `proxy_pass` |
 | « Le serveur refuse cette adresse. PUBLIC_URL doit être exactement https://… dans sa configuration. » | `PUBLIC_URL` est mal recopié. Le journal le signale aussi : « Adresse refusée : "…" au lieu de "…" (PUBLIC_URL). » Un repère `ADRESSE_DE_TEMPO` oublié y apparaît dès le démarrage | Mettre dans `PUBLIC_URL` l'adresse donnée par le message |
+| « Sauvegarde impossible (…). » dans le journal | Le disque est plein, ou l'utilisateur 568 ne peut pas écrire dans le dossier | Libérer de la place ou relancer les commandes de l'étape 1. L'essai suivant a lieu dans les 15 minutes |
 | « Aucun mot de passe n'est défini. » | Le mot de passe n'a pas encore été choisi | Suivre l'étape 6 |
 | « Lien des cours non configuré. » | `ICS_URL` est absent ou vide | Ajouter le lien iCal |
 | « Lien des cours invalide. » | `ICS_URL` contient encore `REMPLACER_PAR_LE_LIEN`, ou le début du lien manque | Recopier tout le lien, avec `https://` ou `webcal://` |

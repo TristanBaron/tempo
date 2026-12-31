@@ -3,7 +3,8 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { openDb } from "./db.js";
 
-export function openData(dir = process.env.DATA_DIR || "data") {
+export const dataDir = process.env.DATA_DIR || "data";
+export function openData(dir = dataDir) {
   mkdirSync(dir, { recursive: true });
   return openDb(join(dir, "tempo.db"));
 }
