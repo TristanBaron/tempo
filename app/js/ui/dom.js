@@ -21,6 +21,7 @@ let shown;
 export const closeIf = token => { if (token === shown) dialog.close(); };
 export function openDialog(...content) {
   dialog.replaceChildren(...content.filter(Boolean));
+  dialog.querySelector("h2").id = "dialog-title";
   // Une fenêtre recouvre toute la page : les messages s'affichent dedans, juste au-dessus des boutons.
   const actions = [...dialog.querySelectorAll(".actions")].at(-1);
   if (actions) actions.before(note); else dialog.append(note);

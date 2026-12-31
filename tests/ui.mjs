@@ -427,6 +427,10 @@ test("retour arrière après un rechargement : une seule étape par écran", { h
   await btn("Noter mon poids", main).click(); await page.reload(); await btn("Noter mon poids", main).click(); await btn("Annuler", dialog).click(); await dialog.waitFor({ state: "detached" });
   await page.goBack(); await see(title, "Tâches");
 });
+test("fenêtres nommées pour les lecteurs d'écran", { hash: "#reglages", db: slow }, async ({ page, main, dialog, btn }) => {
+  await btn("Noter mon poids", main).click(); await page.getByRole("dialog", { name: "Noter mon poids" }).waitFor(); await btn("Annuler", dialog).click();
+  await btn("Modifier", main).click(); await page.getByRole("dialog", { name: "Critères des repas" }).waitFor();
+});
 test("aucune trace de la génération dans l'app", { hash: "#repas", db: { "settings/meals": settings } }, async ({ page, main }) => {
   await see(main, /Pas encore de menus/); assert.equal(await page.getByRole("button", { name: /Générer|Compléter|Changer ce plat/ }).count(), 0);
 });
