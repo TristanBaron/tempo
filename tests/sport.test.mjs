@@ -16,7 +16,7 @@ test("séance unique", () => assert.equal(sessionsOn([{ ...s, weekly: false }], 
 test("séances triées par heure", () =>
   assert.deepEqual(sessionsOn([s, { ...s, id: "t", time: "08:00" }], "2027-01-04").map(x => x.id), ["t", "s"]));
 test("chevauchement avec un cours", () => {
-  assert.equal(conflicts(s, "2027-01-04", [c("09:15", "11:45")]).length, 1);
+  for (const course of [c("09:15", "11:45"), c("11:30", "12:30"), c("11:15", "11:30"), c("08:00", "18:00")]) assert.equal(conflicts(s, "2027-01-04", [course]).length, 1);
   assert.equal(conflicts(s, "2027-01-04", [c("09:00", "11:00"), c("12:00", "13:00")]).length, 0);
   assert.equal(conflicts(s, "2027-01-11", [c("09:15", "11:45")]).length, 0);
 });
@@ -37,5 +37,6 @@ test("arrêter une série : seules les séances faites restent après cette date
 });
 test("dernière séance d'une série arrêtée : plus de répétition", () => {
   assert.deepEqual(["2027-01-04", "2027-01-11"].map(d => repeats({ ...s, until: "2027-01-12" }, d)), [true, false]);
+  assert.equal(repeats({ ...s, until: "2027-01-11" }, "2027-01-04"), false); // arrêtée à la séance suivante
   assert.deepEqual([repeats(s, "2027-01-11"), repeats({ ...s, weekly: false }, "2027-01-04")], [true, false]);
 });
