@@ -2,6 +2,8 @@
 @font-face{font-family:"Google Sans";src:url(fonts/google-sans-latin.woff2) format("woff2");font-weight:400 700;font-display:swap}
 :root{color-scheme:dark;--bg:#101010;--panel:#1b1b1b;--raise:#292929;--line:#ffffff1a;--ink:#f3f3f3;--soft:#a9a9a9;--white:#fff;--bad:#ff9a8d;
   --gap:clamp(12px,1.8vw,30px);--edge:clamp(16px,5vw,96px);--card:clamp(230px,21.500vw,400px)}
+/* App installée sur iPhone : une page courte ne compte pas la zone de l'heure, et la barre du bas remonterait d'autant. */
+html{min-height:calc(100% + env(safe-area-inset-top))}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Google Sans",Figtree,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(112px + env(safe-area-inset-bottom))}
