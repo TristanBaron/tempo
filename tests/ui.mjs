@@ -278,17 +278,55 @@ test("enregistrement impossible sur l'appareil : signalé, saisie rendue", { has
   await page.getByLabel("Nouvelle tâche").fill("X"); await page.keyboard.press("Enter"); await told(page, /Stockage plein/);
   assert.equal(await page.getByLabel("Nouvelle tâche").inputValue(), "X"); assert.equal(await main.getByRole("checkbox").count(), 0);
 });
-test("stockage plein annoncé par la demande : dit clairement, saisie rendue", { hash: "#taches" }, async ({ page, main, data }) => {
-  await data(); await page.evaluate(() => {
-    // Demande vraiment refusée, sa clé est déjà prise : seul le nom de l'erreur est remplacé.
-    const { add } = IDBObjectStore.prototype; IDBObjectStore.prototype.add = function (op) { add.call(this, op, 1); return add.call(this, op, 1); };
-    for (const { prototype } of [IDBRequest, IDBTransaction]) {
-      const { get } = Object.getOwnPropertyDescriptor(prototype, "error");
-      Object.defineProperty(prototype, "error", { get() { const e = get.call(this); return e?.name === "ConstraintError" ? new DOMException("plein", "QuotaExceededError") : e; } });
-    }
-  });
+// Demande vraiment refusée, sa clé est déjà prise : seul le nom de l'erreur est remplacé.
+const fullStorage = () => {
+  const { add } = IDBObjectStore.prototype; window.cuts = 0;
+  IDBObjectStore.prototype.add = function (op) { window.cuts++; add.call(this, op, 1); return add.call(this, op, 1); };
+  for (const { prototype } of [IDBRequest, IDBTransaction]) {
+    const { get } = Object.getOwnPropertyDescriptor(prototype, "error");
+    Object.defineProperty(prototype, "error", { get() { const e = get.call(this); return e?.name === "ConstraintError" ? new DOMException("plein", "QuotaExceededError") : e; } });
+  }
+};
+// Coupe la connexion au stockage comme Safari en arrière-plan : les prochaines transactions échouent. kept : leur écriture avait réussi juste avant.
+const cutStorage = ({ times = 1, mode, name = "UnknownError", kept } = {}) => {
+  const { transaction } = IDBDatabase.prototype; window.cuts = 0;
+  IDBDatabase.prototype.transaction = function (...args) {
+    const tx = transaction.apply(this, args);
+    if (window.cuts === times || (mode && mode !== args[1])) return tx;
+    window.cuts++; this.close();
+    if (name) Object.defineProperty(tx, "error", { value: new DOMException("Connection to Indexed Database server lost.", name) });
+    if (kept) tx.addEventListener("complete", e => { e.stopImmediatePropagation(); tx.dispatchEvent(new Event("abort")); }); else queueMicrotask(() => tx.abort());
+    return tx;
+  };
+};
+const cutCount = page => page.evaluate(() => window.cuts), noSync = r => r.fulfill({ status: 502, body: "<html>" }), taskTitles = async data => Object.values(await data()).map(d => d.title).filter(Boolean).sort();
+for (const [by, fail, arg] of [["la demande", fullStorage], ["la transaction", cutStorage, { times: 9, name: "QuotaExceededError" }]]) test(`stockage plein annoncé par ${by} : dit clairement, saisie rendue, pas de nouvel essai`, { hash: "#taches" }, async ({ page, main, data }) => {
+  await data(); await page.evaluate(fail, arg);
   await page.getByLabel("Nouvelle tâche").fill("X"); await page.keyboard.press("Enter"); await told(page, "Stockage plein : modification non enregistrée.");
-  assert.equal(await page.getByLabel("Nouvelle tâche").inputValue(), "X"); assert.equal(await main.getByRole("checkbox").count(), 0);
+  assert.equal(await page.getByLabel("Nouvelle tâche").inputValue(), "X"); assert.equal(await main.getByRole("checkbox").count(), 0); assert.equal(await cutCount(page), 1);
+});
+for (const kept of [false, true]) test(`stockage coupé ${kept ? "juste après une écriture réussie" : "pendant un enregistrement"} : refait sans message, compté et envoyé une seule fois`, { hash: "#taches" }, async ({ page, main, state, ctx, data, refresh }) => {
+  const waiting = () => until(async () => (await state.innerText()) === "Hors ligne, 1 modification en attente", "une seule modification en attente");
+  await data(); await ctx.route("**/api/sync", noSync); await page.evaluate(cutStorage, { kept }); await addTask(page, "Une"); await waiting();
+  assert.equal(await page.locator("#toast").textContent(), ""); assert.equal(await cutCount(page), 1); await page.reload(); await see(main, "Une"); await waiting();
+  const sent = page.waitForRequest(r => r.url().endsWith("/api/sync") && r.postDataJSON().ops.length > 0); await ctx.unroute("**/api/sync"); await refresh();
+  assert.equal((await sent).postDataJSON().ops.length, 1); await see(state, "À jour"); assert.deepEqual(await taskTitles(data), ["Une"]);
+});
+for (const name of ["UnknownError", null]) test(`stockage coupé deux fois de suite${name ? "" : ", sans cause donnée"} : signalé, saisie rendue, puis enregistré`, { hash: "#taches" }, async ({ page, main, data }) => {
+  const field = page.getByLabel("Nouvelle tâche"); await data(); await page.evaluate(cutStorage, { times: 2, name });
+  await field.fill("X"); await page.keyboard.press("Enter"); await told(page, "Modification non enregistrée sur cet appareil. Réessaie.");
+  assert.equal(await field.inputValue(), "X"); assert.equal(await main.getByRole("checkbox").count(), 0); assert.equal(await cutCount(page), 2);
+  await page.keyboard.press("Enter"); await until(async () => (await taskTitles(data)).join() === "X", "enregistrée une fois"); assert.equal(await main.getByRole("checkbox").count(), 1);
+});
+test("stockage coupé à l'ouverture : l'app s'affiche avec tout ce qu'elle gardait", { hash: "#taches", db: { "tasks/a": task("Dossier") }, before: cutStorage }, async ({ page, main, state, ctx }) => {
+  await see(main, "Dossier"); assert.equal(await cutCount(page), 1); await ctx.route("**/api/sync", noSync); await addTask(page, "Une"); await see(state, "Hors ligne, 1 modification en attente");
+  await page.reload(); await see(main, "Dossier"); await see(main, "Une"); await see(state, "Hors ligne, 1 modification en attente"); assert.equal(await cutCount(page), 1);
+});
+for (const [when, arg] of [["en lisant", { mode: "readonly" }], ["en rangeant la réponse", { mode: "readwrite" }], ["juste après avoir rangé la réponse", { mode: "readwrite", kept: true }]]) test(`stockage coupé pendant une synchronisation, ${when} : tout est reçu et envoyé`, { hash: "#taches", db: { "tasks/a": task("Dossier") } }, async ({ page, main, state, ctx, data, server, refresh }) => {
+  await see(main, "Dossier"); await ctx.route("**/api/sync", noSync); await addTask(page, "Une"); await see(state, "Hors ligne, 1 modification en attente");
+  server.db.write([{ type: "put", path: "tasks/z", data: task("Depuis le PC") }]); await page.evaluate(cutStorage, arg); await ctx.unroute("**/api/sync"); await refresh();
+  await see(main, "Depuis le PC"); await see(state, "À jour"); assert.equal(await cutCount(page), 1); assert.deepEqual(await taskTitles(data), ["Depuis le PC", "Dossier", "Une"]);
+  await ctx.route("**/api/sync", noSync); await page.reload(); for (const t of ["Depuis le PC", "Dossier", "Une"]) await see(main, t); await until(async () => (await state.innerText()) === "Hors ligne", "plus rien en attente");
 });
 test("autre appareil : tâche visible en 30 secondes, saisie conservée", { hash: "#taches", install: true }, async ({ page, main, server, state }) => {
   await until(async () => /À jour/.test(await state.innerText()), "à jour"); await page.getByLabel("Nouvelle tâche").pressSequentially("Ache");

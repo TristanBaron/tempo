@@ -5,9 +5,12 @@ const request = r => new Promise((ok, no) => { r.onsuccess = () => ok(r.result);
 
 function connect() {
   return new Promise((ok, no) => {
-    // Certains navigateurs ne répondent parfois jamais : mieux vaut alors se passer de copie locale.
-    const slow = setTimeout(() => no(new Error("Stockage local sans réponse.")), 5000);
     const opening = indexedDB.open(NAME, 1);
+    // Certains navigateurs ne répondent parfois jamais : mieux vaut alors se passer de copie locale.
+    const slow = setTimeout(() => {
+      opening.onsuccess = () => opening.result.close(); // Trop tard : plus personne ne l'attend.
+      no(new Error("Stockage local sans réponse."));
+    }, 5000);
     opening.onupgradeneeded = () => {
       opening.result.createObjectStore("docs", { keyPath: "path" });
       opening.result.createObjectStore("ops", { autoIncrement: true }); // La clé garde l'ordre d'arrivée.
@@ -24,22 +27,32 @@ function connect() {
 
 // Partagée entre les onglets du même navigateur.
 export async function openLocal() {
-  let db = await connect();
+  let db = await connect(), reopening;
   const channel = globalThis.BroadcastChannel && new BroadcastChannel(NAME);
 
-  // Tout ce que fait work est enregistré ensemble ou pas du tout.
-  async function transaction(mode, work) {
-    const start = () => db.transaction(["docs", "ops", "meta"], mode, { durability: "strict" });
+  // Tout ce que fait work est enregistré ensemble ou pas du tout. again : second et dernier essai.
+  async function transaction(mode, work, again = false) {
+    const used = db;
     let tx;
-    try { tx = start(); }
-    catch { db = await connect(); tx = start(); } // Le navigateur peut couper la connexion en arrière-plan.
-    const done = new Promise((ok, no) => {
-      tx.oncomplete = ok;
-      // Pas onerror : il arrive avant, quand tx.error ne dit pas encore si le stockage est plein.
-      tx.onabort = () => no(tx.error ?? new Error("Enregistrement local interrompu."));
-    });
-    const [result] = await Promise.all([work(tx.objectStore("docs"), tx.objectStore("ops"), tx.objectStore("meta")), done]);
-    return result;
+    try {
+      tx = used.transaction(["docs", "ops", "meta"], mode, { durability: "strict" });
+      const result = work(tx.objectStore("docs"), tx.objectStore("ops"), tx.objectStore("meta"), again);
+      await Promise.all([result, new Promise((ok, no) => {
+        tx.oncomplete = ok;
+        // Pas onerror : il arrive avant, quand tx.error ne dit pas encore si le stockage est plein.
+        tx.onabort = () => no(tx.error ?? new Error("Enregistrement local interrompu."));
+      })]);
+      return result;
+    } catch (e) {
+      try { tx.abort(); } catch { /* déjà finie, ou jamais commencée */ }
+      if (again || e.name === "QuotaExceededError") throw e;
+      // Le navigateur peut couper la connexion en arrière-plan : une seule réouverture, même pour deux opérations interrompues ensemble.
+      if (db === used) {
+        used.close();
+        await (reopening ??= connect().then(d => { db = d; }).finally(() => { reopening = null; }));
+      }
+      return transaction(mode, work, true);
+    }
   }
 
   return {
@@ -47,7 +60,10 @@ export async function openLocal() {
       const [d, o, m] = await Promise.all([request(docs.getAll()), request(ops.getAll()), request(meta.get("sync"))]);
       return { docs: new Map(d.map(x => [x.path, x.data])), ops: o, meta: m ?? {} };
     }),
-    addOp: op => transaction("readwrite", (docs, ops) => { ops.add(op); }),
+    // Au second essai, le premier a pu réussir sans que l'app le sache.
+    addOp: op => transaction("readwrite", async (docs, ops, meta, again) => {
+      if (!again || !(await request(ops.getAll())).some(o => o.id === op.id)) ops.add(op);
+    }),
     commit: ({ docs: changed, doneIds, meta: next, reset }) => transaction("readwrite", (docs, ops, meta) => {
       if (reset) docs.clear();
       for (const { path, data } of changed) if (data) docs.put({ path, data }); else docs.delete(path);
@@ -60,7 +76,7 @@ export async function openLocal() {
       };
       meta.put(next, "sync");
     }),
-    clear: () => transaction("readwrite", (...stores) => { for (const s of stores) s.clear(); }),
+    clear: () => transaction("readwrite", (docs, ops, meta) => { for (const s of [docs, ops, meta]) s.clear(); }),
     // Un seul onglet à la fois.
     exclusive: work => (navigator.locks ? navigator.locks.request(NAME + "-sync", work) : work()),
     tell: message => channel?.postMessage(message),

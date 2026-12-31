@@ -69,6 +69,45 @@ async function run(kind) {
     for (const p of [b, c]) await soon(p, []);
     assert.equal(await b.evaluate(() => store.status().state), "login");
     assert.deepEqual(await titles(await open()), []);
+
+    // Le stockage seul, connexion coupée à différents moments. live : connexions restées ouvertes.
+    const d = await open();
+    await d.evaluate(async () => {
+      const { open } = IDBFactory.prototype, { close } = IDBDatabase.prototype; window.live = new Set();
+      IDBFactory.prototype.open = function (...args) { const r = open.apply(this, args); r.addEventListener("success", () => live.add(r.result)); return r; };
+      IDBDatabase.prototype.close = function () { live.delete(this); close.call(this); };
+      window.local = await (await import("/js/local.js")).openLocal();
+      window.saved = async () => { const { docs, ops, meta } = await local.load(); return [[...docs.keys()].join(), ops.map(o => o.id).join(), meta.since]; };
+    });
+    // Deux opérations proches, coupées avant de commencer, ensemble, puis l'une après l'autre : une seule connexion reste ouverte, rien n'est perdu.
+    assert.deepEqual(await d.evaluate(async () => {
+      const { transaction } = IDBDatabase.prototype, add = id => local.addOp({ id }), left = []; let fail = [], late;
+      IDBDatabase.prototype.transaction = function (...args) { const tx = transaction.apply(this, args); fail.shift()?.(tx); return tx; };
+      for (const db of live) db.close();
+      await Promise.all([add("a"), add("b")]); left.push(live.size);
+      const now = tx => queueMicrotask(() => tx.abort()); fail = [now, now];
+      await Promise.all([add("c"), add("d")]); left.push(live.size);
+      const written = new Promise(ok => { late = tx => tx.addEventListener("complete", e => { e.stopImmediatePropagation(); ok(tx); }); }); fail = [late, now];
+      const first = add("e"); await add("f"); (await written).dispatchEvent(new Event("abort")); await first; left.push(live.size);
+      return [left, await saved()];
+    }), [[1, 1, 1], ["", "a,b,c,d,e,f", undefined]]);
+    // Copie remplacée, mais interrompue au milieu aux deux essais : l'ancienne reste entière, la file aussi.
+    assert.deepEqual(await d.evaluate(async () => {
+      const { put } = IDBObjectStore.prototype, docs = (...paths) => paths.map(path => ({ path, data: {} })); let n = 0;
+      await local.commit({ docs: docs("tasks/1", "tasks/2"), doneIds: ["a"], meta: { since: 1 } });
+      IDBObjectStore.prototype.put = function (...args) { if (n++ % 2) throw new DOMException("coupé", "InvalidStateError"); return put.apply(this, args); };
+      const error = await local.commit({ docs: docs("tasks/3", "tasks/4"), doneIds: ["b"], meta: { since: 2 }, reset: true }).catch(e => e.name);
+      IDBObjectStore.prototype.put = put; return [error, n, await saved()];
+    }), ["InvalidStateError", 4, ["tasks/1,tasks/2", "b,c,d,e,f", 1]]);
+    // Réouverture qui répond après le délai : signalée, refermée au lieu de rester ouverte, et l'enregistrement suivant passe.
+    assert.deepEqual(await d.evaluate(async () => {
+      const { open } = IDBFactory.prototype, { setTimeout } = window; let answer; const opened = new Promise(ok => { answer = ok; });
+      window.setTimeout = (f, ms) => setTimeout(f, ms / 50);
+      IDBFactory.prototype.open = function (...args) { const r = open.apply(this, args); r.addEventListener("success", e => { e.stopImmediatePropagation(); answer(r); }, { once: true }); return r; };
+      for (const db of live) db.close();
+      const error = await local.addOp({ id: "g" }).catch(e => e.message); (await opened).dispatchEvent(new Event("success")); const late = live.size;
+      IDBFactory.prototype.open = open; window.setTimeout = setTimeout; await local.addOp({ id: "h" }); return [error, late, live.size, (await saved())[1]];
+    }), ["Stockage local sans réponse.", 0, 1, "b,c,d,e,f,h"]);
     console.log(`Hors ligne (${kind}) : tout passe`);
   } finally { await browser.close(); server.closeAllConnections(); server.close(); db.close(); }
 }
