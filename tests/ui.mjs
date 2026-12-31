@@ -398,6 +398,21 @@ test("restes avant la cuisson : refus lisible dans la recette", { hash: "#repas"
 test("déconnexion partout sans réseau : expliquée dans la fenêtre", { hash: "#reglages" }, async ({ page, main, dialog, btn, ctx }) => {
   await btn("Déconnecter tous les appareils", main).click(); await ctx.setOffline(true); await btn("Tout déconnecter", dialog).click(); await told(page, "Il faut du réseau pour te déconnecter.");
 });
+test("saisie gardée en touchant le bord, à côté, ou en relâchant la souris dehors", { hash: "#reglages", db: slow }, async ({ page, main, dialog, btn }) => {
+  await btn("Noter mon poids", main).click(); const kg = dialog.getByLabel("Poids"); await kg.fill("72"); await page.waitForTimeout(300);
+  const box = await dialog.boundingBox(), title = await dialog.locator("h2").boundingBox(), field = await kg.boundingBox();
+  for (const [x, y] of [[box.x + 6, box.y + box.height / 2], [box.x + 80, title.y + title.height + 5], [box.x + 80, box.y + box.height - 6], [box.x + 80, 20]]) await page.mouse.click(x, y);
+  await page.mouse.move(field.x + 40, field.y + 20); await page.mouse.down(); await page.mouse.move(field.x + 40, 20, { steps: 4 }); await page.mouse.up();
+  assert.equal(await kg.inputValue(), "72");
+});
+test("rien de saisi : toucher à côté ferme la fenêtre, pas son bord", { hash: "#repas", db: db0 }, async ({ page, main, dialog, btn }) => {
+  await btn(/soir2027-01-05/, main).click(); await page.waitForTimeout(300); const box = await dialog.boundingBox();
+  await page.mouse.click(box.x + 6, box.y + box.height - 40); assert.equal(await dialog.count(), 1); await page.mouse.click(box.x + 80, 20); await dialog.waitFor({ state: "detached" });
+});
+test("reconnexion remise à plus tard", { hash: "#taches", db: { "tasks/a": task("Dossier") } }, async ({ page, main, dialog, btn, state, server, refresh }) => {
+  await see(main, "Dossier"); server.db.sessions.endAll(); await refresh(); await state.getByRole("button", { name: "Reconnecte-toi" }).click();
+  await dialog.getByLabel("Mot de passe").fill("début"); await btn("Plus tard", dialog).click(); await dialog.waitFor({ state: "detached" }); await see(main, "Dossier");
+});
 test("aucune trace de la génération dans l'app", { hash: "#repas", db: { "settings/meals": settings } }, async ({ page, main }) => {
   await see(main, /Pas encore de menus/); assert.equal(await page.getByRole("button", { name: /Générer|Compléter|Changer ce plat/ }).count(), 0);
 });

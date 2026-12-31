@@ -25,10 +25,15 @@ export function openDialog(...content) {
   const actions = [...dialog.querySelectorAll(".actions")].at(-1);
   if (actions) actions.before(note); else dialog.append(note);
   if (!dialog.open) dialog.showModal();
-  dialog.scrollTop = 0;
+  dialog.scrollTop = 0; typed = false;
   return (shown = {});
 }
-dialog.addEventListener("click", e => { if (e.target === dialog) closeDialog(); });
+// Toucher à côté ferme la fenêtre, sauf si une saisie a commencé. Son bord et ses marges ne comptent pas comme dehors.
+let typed, pressed;
+const outside = e => { const r = dialog.getBoundingClientRect(); return e.target === dialog && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
+dialog.addEventListener("input", e => { if (e.target.form) typed = true; });
+dialog.addEventListener("pointerdown", e => { pressed = outside(e); }); // une sélection de texte peut finir dehors
+dialog.addEventListener("click", e => { if (pressed && outside(e) && !typed) closeDialog(); });
 
 // En-tête illustré d'une fenêtre, avec son bouton de fermeture.
 export const cover = (art, title) => h("div", { className: "cover" }, art, h("h2", {}, title), h("button", { type: "button", className: "round shut", "aria-label": "Fermer", onclick: closeDialog }, icon("close")));
