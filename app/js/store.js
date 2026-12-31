@@ -9,13 +9,17 @@ const failure = code => Object.assign(new Error(code), { code });
 const stateOf = e => (Object.values(FAILURES).includes(e.code) ? e.code : "offline");
 const sizeOf = value => new TextEncoder().encode(JSON.stringify(value)).length;
 
-// Envoi au serveur. Le délai évite qu'une connexion figée bloque la file.
-export const httpSend = ({ fetch = globalThis.fetch, url = "/api/sync", timeout = 20e3 } = {}) => async body => {
+// Envoi au serveur. Les délais évitent qu'une connexion figée bloque la file ; le second laisse un réseau lent tout recevoir.
+export const httpSend = ({ fetch = globalThis.fetch, url = "/api/sync", timeout = 20e3, reading = 120e3 } = {}) => async body => {
+  const stop = new AbortController(), end = () => stop.abort();
+  let timer = setTimeout(end, timeout);
   try {
-    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeout) });
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: stop.signal });
     if (!r.ok) throw failure(FAILURES[r.status]);
+    clearTimeout(timer); timer = setTimeout(end, reading);
     return await r.json();
   } catch (e) { throw failure(stateOf(e)); }
+  finally { clearTimeout(timer); end(); } // Une réponse laissée sans lecture ne garde pas la connexion ouverte.
 };
 
 // Une page d'erreur ou un portail Wi-Fi ne doit jamais passer pour une réponse du serveur.

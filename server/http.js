@@ -1,4 +1,10 @@
 // Lecture des demandes et réponses JSON.
+import { promisify } from "node:util";
+import zlib from "node:zlib";
+
+const MIN_GZIP = 1024; // En dessous, compresser ne fait rien gagner.
+const GZIP = /(^|,)\s*gzip\s*(?!;\s*q=0(\.0*)?\s*(,|$))(;|,|$)/i; // « gzip;q=0 » est un refus.
+
 export class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
@@ -21,10 +27,13 @@ export async function readJson(req, limit) {
   try { return JSON.parse(body); } catch { throw new HttpError(400, "Contenu invalide."); }
 }
 
-export function reply(res, status, data) {
+// Une grande réponse part compressée si le client l'accepte. En cas d'échec, elle part telle quelle.
+export async function reply(res, status, data) {
   res.setHeader("Cache-Control", "no-store");
   if (data === undefined) return res.writeHead(status).end();
-  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" }).end(JSON.stringify(data));
+  const text = JSON.stringify(data), big = text.length > MIN_GZIP;
+  const packed = big && GZIP.test(res.req.headers["accept-encoding"]) && await promisify(zlib.gzip)(text).catch(() => null);
+  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", ...(big && { Vary: "Accept-Encoding" }), ...(packed && { "Content-Encoding": "gzip", "Content-Length": packed.length }) }).end(packed || text);
 }
 
 // Adresse du client : la dernière valeur est celle ajoutée par notre proxy, les autres peuvent être inventées.

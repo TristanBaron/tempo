@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import zlib from "node:zlib";
 import { createApp } from "../server/app.js";
 import { setPassword } from "../server/auth.js";
 import { openDb } from "../server/db.js";
@@ -29,9 +30,16 @@ async function start(t, options = {}) {
   const sync = (body, headers) => post("/api/sync", body, { Cookie: cookie, ...headers });
   // fetch corrige les chemins ; ici la demande part telle quelle.
   const rawGet = path => new Promise((ok, ko) => http.get({ port, host: "127.0.0.1", path }, r => { r.resume(); ok(r.statusCode); }).on("error", ko));
-  return { db, app, logs, call, post, sync, rawGet };
+  // fetch décompresse de lui-même ; ici les octets restent tels qu'ils arrivent.
+  const rawSync = accept => {
+    const q = http.request({ port, host: "127.0.0.1", path: "/api/sync", method: "POST", headers: { Origin: SITE, Cookie: cookie, ...(accept && { "Accept-Encoding": accept }) } });
+    q.end(JSON.stringify({ epoch: null, since: 0, ops: [] }));
+    return Object.assign(once(q, "response").then(async ([r]) => ({ status: r.statusCode, headers: r.headers, body: Buffer.concat(await r.toArray()) })), { leave: () => q.destroy() });
+  };
+  return { db, app, server, logs, call, post, sync, rawGet, rawSync };
 }
 const put = (path, data) => ({ type: "put", path, data });
+const heavy = Array.from({ length: 200 }, (_, i) => put("tasks/t" + i, { title: "Réviser le partiel n° " + i }));
 
 test("synchronisation : envoi, réception et suppression", async t => {
   const { sync, db } = await start(t);
@@ -177,6 +185,48 @@ test("adresse publique jamais remplie : dite au démarrage", async t => {
   const { p, text } = launch(t, { PUBLIC_URL: "https://ADRESSE_DE_TEMPO" });
   while (!text().includes("Tempo écoute")) await once(p.stdout, "data");
   assert.ok(text().split("\n").includes("PUBLIC_URL n'est pas remplie : remplace ADRESSE_DE_TEMPO par l'adresse de l'app."), text());
+});
+test("grande réponse compressée pour qui l'accepte, inchangée pour les autres", async t => {
+  const { db, rawSync, sync } = await start(t); db.write(heavy);
+  const plain = await rawSync();
+  assert.equal(JSON.parse(plain.body).docs.length, 200);
+  for (const accept of ["gzip, deflate, br, zstd", "br;q=1.0, GZIP ; q=0.5", "gzip;q=1.000"]) {
+    const { status, headers, body } = await rawSync(accept);
+    assert.deepEqual([status, headers["content-encoding"], headers.vary, headers["content-type"], headers["cache-control"]], [200, "gzip", "Accept-Encoding", "application/json; charset=utf-8", "no-store"], accept);
+    assert.equal(Number(headers["content-length"]), body.length);
+    assert.ok(body.length * 3 < plain.body.length, `${plain.body.length} puis ${body.length} octets`);
+    assert.deepEqual(zlib.gunzipSync(body), plain.body);
+  }
+  for (const accept of ["identity", "br, deflate", "gzip;q=0", "gzip ; q=0.000, br", "x-gzip"]) {
+    const { status, headers, body } = await rawSync(accept);
+    assert.deepEqual([status, headers["content-encoding"], headers.vary], [200, undefined, "Accept-Encoding"], accept);
+    assert.deepEqual(body, plain.body);
+  }
+  assert.equal((await (await sync({ epoch: null, since: 0, ops: [] })).json()).docs.length, 200);
+});
+test("petite réponse : la même avec ou sans gzip", async t => {
+  const { db, rawSync } = await start(t); db.write(heavy.slice(0, 5));
+  const strip = ({ headers: { date, ...headers }, ...r }) => ({ ...r, headers }), [plain, asked] = [strip(await rawSync()), strip(await rawSync("gzip"))];
+  assert.deepEqual(asked, plain);
+  assert.deepEqual([plain.headers.vary, plain.headers["content-encoding"], JSON.parse(plain.body).docs.length], [undefined, undefined, 5]);
+});
+test("compression impossible : la réponse part telle quelle", async t => {
+  const { db, rawSync, logs } = await start(t), fail = new Error("mémoire"); db.write(heavy);
+  for (const broken of [(text, done) => done(fail), () => { throw fail; }]) {
+    const { mock } = t.mock.method(zlib, "gzip", broken), { status, headers, body } = await rawSync("gzip");
+    assert.equal(mock.callCount(), 1); mock.restore();
+    assert.deepEqual([status, headers["content-encoding"], JSON.parse(body).docs.length, logs], [200, undefined, 200, []]);
+  }
+});
+test("client parti pendant la compression : ni erreur ni journal", async t => {
+  const { db, app, server, rawSync, logs, call } = await start(t), real = zlib.gzip; db.write(heavy);
+  let served, gone, resume;
+  server.removeAllListeners("request").on("request", (q, r) => { served = app(q, r); gone = once(r, "close"); });
+  const compressing = new Promise(ok => t.mock.method(zlib, "gzip", (text, done) => { resume = () => real(text, done); ok(); }));
+  const asked = rawSync("gzip"); await Promise.race([compressing, asked]);
+  asked.leave(); await assert.rejects(asked); await gone; resume(); await served;
+  assert.deepEqual(logs, []);
+  assert.equal((await call("/api/health")).status, 200);
 });
 test("arrêt demandé par le conteneur : propre et rapide", { skip: process.platform === "win32" && "signal propre à Linux" }, async t => {
   const dir = mkdtempSync(join(tmpdir(), "tempo-"));

@@ -84,13 +84,13 @@ export function createApp({ db, courses, site, publicUrl, menusKey, secureCookie
       const [kind, run] = route[req.method];
       access[kind](req, res);
       const data = await run(req, res);
-      reply(res, data === undefined ? 204 : 200, data);
+      await reply(res, data === undefined ? 204 : 200, data);
     } catch (e) {
       if (req.destroyed && !req.complete && !(e instanceof HttpError)) return; // Le client est parti.
       const known = e instanceof HttpError;
       // Le journal garde l'adresse et le type d'erreur, jamais le contenu reçu.
       if (!known) log(`${req.method} ${path} : ${e.name}`);
-      reply(res, known ? e.status : 500, { error: known ? e.message : "Erreur interne." });
+      await reply(res, known ? e.status : 500, { error: known ? e.message : "Erreur interne." });
     }
   }
   app.access = Object.entries(routes).flatMap(([path, methods]) => Object.entries(methods).map(([method, [kind]]) => `${method} ${path} ${kind}`));

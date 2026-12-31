@@ -125,9 +125,40 @@ test("envoi HTTP : forme de la demande, 401 et attente trop longue", async t => 
   assert.equal(calls[0][1].method, "POST"); assert.equal(calls[0][1].body, '{"ops":[]}');
   await assert.rejects(httpSend({ fetch: async () => new Response("", { status: 401 }) })({}), { code: "login" });
   const never = (url, { signal }) => new Promise((_, no) => signal.addEventListener("abort", () => no(signal.reason)));
-  const keep = setTimeout(() => {}, 2000); // Le minuteur d'AbortSignal ne retient pas Node.
   await assert.rejects(httpSend({ fetch: never, timeout: 20 })({}), { code: "offline" });
-  clearTimeout(keep);
+});
+// Une demande dont le test choisit les moments : answer donne les en-têtes, finish le contenu.
+function slowSend(t) {
+  const net = { state: "attente" }, pause = () => new Promise(setImmediate);
+  t.mock.timers.enable({ apis: ["setTimeout", "AbortSignal.timeout"] });
+  net.wait = seconds => { t.mock.timers.tick(seconds * 1000); return pause(); };
+  const fetch = (url, { signal }) => new Promise((ok, no) => {
+    const body = new ReadableStream({ start(c) {
+      net.finish = () => { c.enqueue(new TextEncoder().encode('{"fait":1}')); c.close(); return pause(); };
+      signal.addEventListener("abort", () => { no(signal.reason); c.error(signal.reason); });
+    } });
+    net.answer = () => { ok(new Response(body)); return pause(); };
+  });
+  httpSend({ fetch })({}).then(r => { net.state = r; }, e => { net.state = e.code; });
+  return net;
+}
+test("réponse lente : 20 s pour l'obtenir, puis 2 minutes pour la recevoir", async t => {
+  const net = slowSend(t);
+  await net.wait(19); await net.answer(); await net.wait(119); assert.equal(net.state, "attente");
+  await net.finish(); assert.deepEqual(net.state, { fait: 1 });
+});
+test("connexion figée avant ou pendant la réponse : abandonnée", async t => {
+  const before = slowSend(t); await before.wait(19); assert.equal(before.state, "attente");
+  await before.wait(1); assert.equal(before.state, "offline"); t.mock.timers.reset();
+  const during = slowSend(t); await during.wait(19); await during.answer(); await during.wait(119); assert.equal(during.state, "attente");
+  await during.wait(1); assert.equal(during.state, "offline");
+});
+test("envoi terminé : aucune minuterie ni connexion laissée derrière", async () => {
+  const timers = () => process.getActiveResourcesInfo().filter(r => r === "Timeout").length, before = timers();
+  for (const end of [() => Response.json({}), () => new Response("<html>"), () => new Response("", { status: 401 }), () => new Response("", { status: 502 }), () => { throw new TypeError("réseau"); }]) {
+    let signal; await httpSend({ fetch: async (url, o) => { ({ signal } = o); return end(); } })({}).catch(() => {});
+    assert.deepEqual([timers(), signal.aborted], [before, true], String(end));
+  }
 });
 test("session expirée : file gardée, envoyée après reconnexion même si un envoi était en cours", async t => {
   const db = server(t), { store, net } = await device(db);
