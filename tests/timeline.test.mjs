@@ -14,6 +14,9 @@ test("activités qui se chevauchent : côte à côte, les autres en pleine large
 test("activité très courte : garde une hauteur lisible sans recouvrir la suivante", () => {
   assert.deepEqual(lanes([it("08:00", "08:10"), it("08:15", "09:00")]).map(x => [x.lane, x.of, x.minutes]), [[0, 2, 30], [1, 2, 45]]);
 });
+test("activité en toute fin de soirée : remontée pour rester avant minuit", () => {
+  assert.deepEqual(lanes([it("23:20", "23:59"), it("23:50", "23:59")]).map(x => [x.start, x.minutes, x.lane]), [[1400, 39, 0], [1410, 30, 1]]);
+});
 test("temps libres d'au moins une heure entre deux activités", () => {
   assert.deepEqual(freeSlots([it("08:00", "12:00"), it("09:00", "10:00"), it("14:15", "15:00"), it("15:30", "16:00"), it("", "")]), [{ time: "12:00", minutes: 135 }]);
 });

@@ -14,7 +14,7 @@ export function lanes(items) {
   const out = []; let group = [], ends = [];
   const close = () => { for (const b of group) b.of = ends.length; group = []; ends = []; };
   for (const item of timed(items)) {
-    const start = minutesOf(item.time), minutes = Math.max(SHORTEST, minutesOf(item.end) - start);
+    const start = Math.min(minutesOf(item.time), 1440 - SHORTEST), minutes = Math.max(SHORTEST, minutesOf(item.end) - start);
     if (ends.every(e => e <= start)) close();
     let lane = ends.findIndex(e => e <= start);
     if (lane < 0) lane = ends.length;
