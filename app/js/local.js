@@ -28,12 +28,13 @@ function connect() {
 // Partagée entre les onglets du même navigateur.
 export async function openLocal() {
   let db = await connect(), reopening;
+  const waiting = new Set(); // enregistrements dont la fin n'est pas encore connue
   const channel = globalThis.BroadcastChannel && new BroadcastChannel(NAME);
 
   // Tout ce que fait work est enregistré ensemble ou pas du tout. again : second et dernier essai.
   async function transaction(mode, work, again = false) {
     const used = db;
-    let tx;
+    let tx, wait;
     try {
       tx = used.transaction(["docs", "ops", "meta"], mode, { durability: "strict" });
       const result = work(tx.objectStore("docs"), tx.objectStore("ops"), tx.objectStore("meta"), again);
@@ -41,6 +42,7 @@ export async function openLocal() {
         tx.oncomplete = ok;
         // Pas onerror : il arrive avant, quand tx.error ne dit pas encore si le stockage est plein.
         tx.onabort = () => no(tx.error ?? new Error("Enregistrement local interrompu."));
+        waiting.add(wait = { used, no });
       })]);
       return result;
     } catch (e) {
@@ -49,10 +51,12 @@ export async function openLocal() {
       // Le navigateur peut couper la connexion en arrière-plan : une seule réouverture, même pour deux opérations interrompues ensemble.
       if (db === used) {
         used.close();
+        // WebKit oublie parfois d'annoncer la fin des autres : passé ce délai, elles sont refaites au lieu d'être attendues sans fin.
+        for (const w of waiting) if (w.used === used) setTimeout(w.no, 1000, new Error("Enregistrement local sans réponse."));
         await (reopening ??= connect().then(d => { db = d; }).finally(() => { reopening = null; }));
       }
       return transaction(mode, work, true);
-    }
+    } finally { waiting.delete(wait); }
   }
 
   return {

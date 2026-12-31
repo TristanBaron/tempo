@@ -98,8 +98,11 @@ async function run(kind, at) {
       await Promise.all([add("c"), add("d")]); left.push(live.size);
       const written = new Promise(ok => { late = tx => tx.addEventListener("complete", e => { e.stopImmediatePropagation(); ok(tx); }); }); fail = [late, now];
       const first = add("e"); await add("f"); (await written).dispatchEvent(new Event("abort")); await first; left.push(live.size);
+      // Fin de la seconde jamais annoncée par le navigateur, comme WebKit sous Linux.
+      const lost = tx => { tx.addEventListener("abort", e => e.stopImmediatePropagation()); now(tx); }; fail = [now, lost];
+      await Promise.all([add("i"), add("j")]); left.push(live.size);
       return [left, await saved()];
-    }), [[1, 1, 1], ["", "a,b,c,d,e,f", undefined]]);
+    }), [[1, 1, 1, 1], ["", "a,b,c,d,e,f,i,j", undefined]]);
     // Copie remplacée, mais interrompue au milieu aux deux essais : l'ancienne reste entière, la file aussi.
     at("Copie remplacée, mais interrompue au milieu aux deux essais");
     assert.deepEqual(await d.evaluate(async () => {
@@ -108,7 +111,7 @@ async function run(kind, at) {
       IDBObjectStore.prototype.put = function (...args) { if (n++ % 2) throw new DOMException("coupé", "InvalidStateError"); return put.apply(this, args); };
       const error = await local.commit({ docs: docs("tasks/3", "tasks/4"), doneIds: ["b"], meta: { since: 2 }, reset: true }).catch(e => e.name);
       IDBObjectStore.prototype.put = put; return [error, n, await saved()];
-    }), ["InvalidStateError", 4, ["tasks/1,tasks/2", "b,c,d,e,f", 1]]);
+    }), ["InvalidStateError", 4, ["tasks/1,tasks/2", "b,c,d,e,f,i,j", 1]]);
     // Réouverture qui répond après le délai : signalée, refermée au lieu de rester ouverte, et l'enregistrement suivant passe.
     at("Réouverture qui répond après le délai");
     assert.deepEqual(await d.evaluate(async () => {
@@ -118,7 +121,7 @@ async function run(kind, at) {
       for (const db of live) db.close();
       const error = await local.addOp({ id: "g" }).catch(e => e.message); (await opened).dispatchEvent(new Event("success")); const late = live.size;
       IDBFactory.prototype.open = open; window.setTimeout = setTimeout; await local.addOp({ id: "h" }); return [error, late, live.size, (await saved())[1]];
-    }), ["Stockage local sans réponse.", 0, 1, "b,c,d,e,f,h"]);
+    }), ["Stockage local sans réponse.", 0, 1, "b,c,d,e,f,i,j,h"]);
     console.log(`Hors ligne (${kind}) : tout passe`);
   } finally { await browser.close(); server.closeAllConnections(); server.close(); db.close(); }
 }
