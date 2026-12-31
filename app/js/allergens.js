@@ -7,20 +7,20 @@ export const splitPate = name => name.normalize("NFC").replace(/p[âa]té(s?)(?!
 // --- Listes à compléter : les mots s'écrivent au singulier, avec leurs accents ; le pluriel en s ou en x est compris. ---
 
 // Gluten. L'avoine n'est sûre que certifiée, donc écrite « sans gluten ».
-const CEREALS = "avoine, blé, ebly, froment, orge, seigle, épeautre, engrain, kamut, farro, freekeh, bulgur, boulghour, malt, malté, maltée, seitan, gluten, levain, bière, farine";
+const CEREALS = "avoine, blé, ebly, froment, orge, seigle, épeautre, engrain, kamut, farro, freekeh, pilpil, bulgur, boulghour, malt, malté, maltée, seitan, gluten, levain, bière, farine";
 // Pâtes, semoules et pains existent aussi avec une céréale sûre : « nouilles de riz », « pain de sarrasin ».
 const PASTA = `pâte, nouille, vermicelle, spaghetti, tagliatelle, linguine, fettuccine, macaroni, coquillette, penne, fusilli, farfalle, rigatoni, cannelloni, tortellini, tortelloni, lasagne,
   bucatini, capellini, casarecce, cavatappi, cavatelli, cheveu d'ange, conchiglie, conchiglioni, crozet, ditalini, fregola, gemelli, knepfle, linguini, mafalda, orecchiette, orzo, paccheri,
   pappardelle, risoni, rotini, soba, spaetzle, spaghettoni, spätzle, strozzapreti, torsade, trofie, ziti`;
 const SEMOLINA = "semoule, couscous, boulgour, taboulé, gnocchi, raviole, ravioli, ramen, somen, udon";
-const BREAD = `pain, baguette, brioche, bun, bagel, bao, pita, naan, nan, chapati, focaccia, fougasse, ciabatta, tortilla, wrap, fajita, taco, burrito, pizza, tartine, toast, blini, biscotte, cracotte,
+const BREAD = `pain, baguette, brioche, bun, bagel, bao, pita, naan, nan, chapati, focaccia, fougasse, ciabatta, tortilla, wrap, fajita, taco, burrito, pizza, tartine, toast, blini, biscotte, cracotte, triscotte, krisproll,
   cracker, gressin, grissini, croûton, chapelure, panure, panko, crêpe, pancake, gaufre, muffin, cake, cookie, biscuit, gâteau, céréale, granola, muesli, porridge`;
 const PASTRY = `baba au rhum, beignet, boudoir, bretzel, brick, brownie, bûche de Noël, canelé, cannelé, chausson, chouquette, churro, crème pâtissière, croissant, crumble, cupcake, donut, éclair, feuilleté, filo,
   financier, flan pâtissier, fondant au chocolat, galette bretonne, galette des rois, gaufrette, génoise, madeleine, mille feuille, millefeuille, moelleux au chocolat, oreo, palet breton, panettone,
   petit beurre, pretzel, profiterole, quatre quart, sablé, scone, spéculoos, strudel, tarte, tartelette, viennoiserie`;
 const BREAKFAST = "céréalier, céréalière, chocapic, corn flake, cornflake, pétale de maïs, special k, weetabix";
-const WHEAT_DISHES = `accra, acra, bâtonnet de poisson, bouchée à la reine, boulette, cheeseburger, cordon bleu, croquette, dim sum, dumpling, empanada, en croûte, escalope milanaise, escalope viennoise, falafel,
-  flammekueche, friand, gyoza, hamburger, hot dog, kebab, meunière, nem, nugget, pané, panée, panini, pissaladière, pomme dauphine, quenelle, samosa, samoussa, sandwich, surimi, tarama, tempura, tourte,
+const WHEAT_DISHES = `accra, acra, bâtonnet de poisson, bouchée à la reine, boulette, burger, cheeseburger, cordon bleu, croquette, dim sum, dumpling, empanada, en croûte, escalope milanaise, escalope viennoise, falafel,
+  flammekueche, friand, gyoza, hamburger, hot dog, kebab, meunière, nem, nugget, pané, panée, panini, pastilla, pissaladière, pomme dauphine, quenelle, samosa, samoussa, sandwich, surimi, tarama, tempura, tourte,
   vol au vent, wonton, escalope végétale, galette végétale, haché végétal, saucisse végétale, steak végétal, steak de soja`;
 const WHEAT_SAUCES = `sauce soja, sauce au soja, sauce de soja, soy sauce, soya sauce, shoyu, shoyou, sho yu, teriyaki, yakitori, yakisoba, hoisin, ponzu, bulgogi, sukiyaki, katsu, tonkatsu, kecap, gochujang, sauce wok,
   sauce huître, sauce d'huître, sauce aux huîtres, worcester, worcestershire, gravy, maggi, kub, bouillon, fumet, demi glace,
@@ -34,7 +34,7 @@ const MILK = `lait, laitage, laitier, laitière, lacté, lactée, lactose, lacto
 const FRENCH_CHEESES = `fromage, fromager, fromagère, abondance, beaufort, brie, brillat savarin, brocciu, brousse, cabécou, camembert, cancoillotte, cantal, carré de l'est, chabichou, chaource, chèvre, comté,
   coulommiers, crottin, emmental, emmenthal, époisse, fourme, gruyère, laguiole, langres, livarot, maroilles, mimolette, mont d'or, morbier, munster, neufchâtel, ossau iraty, pélardon, picodon,
   pont l'évêque, raclette, reblochon, rocamadour, roquefort, saint félicien, saint marcellin, saint nectaire, saint paulin, sainte maure, salers, selles sur cher, tome, tomme, vacherin, valençay`;
-const OTHER_CHEESES = `appenzeller, asiago, bocconcini, burrata, cheddar, cheese, cottage, edam, feta, fior di latte, fontina, gorgonzola, gouda, grana padano, halloumi, havarti, maasdam, manchego, mascarpone,
+const OTHER_CHEESES = `appenzell, appenzeller, asiago, bocconcini, burrata, cheddar, cheese, cottage, edam, feta, fior di latte, fontina, gorgonzola, gouda, grana padano, halloumi, havarti, maasdam, manchego, mascarpone,
   mozza, mozzarella, paneer, parmesan, parmigiano, pecorino, provolone, ricotta, scamorza, stilton, stracciatella, taleggio, tête de moine`;
 const CHEESE_BRANDS = `apéricube, babybel, boursin, cantadou, caprice des dieux, carré frais, chaumes, chavroux, etorki, kiri, leerdammer, philadelphia, port salut, saint agur, saint môret, tartare ail, vache qui rit`;
 const SWEETS = "chocolat blanc, dulce de leche, flan, gâteau de riz, île flottante, lemon curd, mousse au chocolat, nutella, panna cotta, pâte à tartiner";
@@ -52,7 +52,7 @@ const ADJECTIVES = `asiatique, bio, blanc, blanche, brassé, complet, complète,
   frais, fraîche, glacé, glacée, grec, gros, grosse, large, léger, légère, liquide, moyen, moyenne, nature, plat, plate, râpé, râpée, rigate, sec, sèche, soba, soufflé, soufflée, sucré, sucrée, vanille`;
 
 // Mots à risque pris dans un autre sens.
-const NOT_GLUTEN = `ail semoule, sucre semoule, en semoule, en brick, bo bun, arbre à pain, fruit à pain, pain de sucre, de sable, des sables, courge spaghetti, pâte à sucre, pâte à tartiner, sauce soja tamari,
+const NOT_GLUTEN = `ail semoule, sucre semoule, en semoule, en brick, bo bun, arbre à pain, fruit à pain, pain de sucre, pain des fleurs, de sable, des sables, courge spaghetti, pâte à sucre, pâte à tartiner, sauce soja tamari,
   chips tortilla, tortilla chips, tortilla de pomme de terre, tortilla espagnole`;
 const NOT_LACTOSE = `agneau de lait, cochon de lait, porcelet de lait, veau de lait, bœuf salers, bœuf de salers, viande salers, viande de salers, fromage de tête, corne d'abondance, franche comté,
   haricot beurre, laitue beurre, poire beurré, beurre amande, beurre arachide, beurre cacahouète, beurre cacahuète, beurre cajou,
@@ -60,8 +60,8 @@ const NOT_LACTOSE = `agneau de lait, cochon de lait, porcelet de lait, veau de l
   café glacé, fruit glacé, marron glacé, thé glacé, sucre glace, glace à l'eau, glace pilée, glace royale,
   charcuterie à raclette, charcuterie pour raclette, pomme de terre à raclette, pomme de terre pour raclette, pomme de terre pour gratin`;
 // « Légumes pour couscous », « sauce pizza » : le plat dit à quoi sert le produit, pas ce qu'il contient.
-const HELPERS = "assaisonnement, coulis, épice, feuille de riz, fromage, fruit, galette de riz, garniture, herbe, huile, légume, levure, merguez, mozzarella, pois chiche, sauce, saucisse, sucre, vermicelle de riz";
-const USES = "bo bun, burrito, couscous, crêpe, fajita, gâteau, gaufre, hot dog, kebab, nem, pain, pâte, pizza, taco, tarte";
+const HELPERS = "assaisonnement, coulis, épice, feuille de riz, fromage, fruit, galette de riz, garniture, herbe, huile, légume, levure, merguez, mozzarella, pois chiche, sauce, saucisse, steak, sucre, vermicelle de riz";
+const USES = "bo bun, burger, burrito, couscous, crêpe, fajita, gâteau, gaufre, hot dog, kebab, nem, pain, pâte, pizza, taco, tarte";
 
 // --- Règles ---
 
