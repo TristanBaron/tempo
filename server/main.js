@@ -12,6 +12,12 @@ if (!["http:", "https:"].includes(URL.parse(PUBLIC_URL)?.protocol)) {
   console.error(`PUBLIC_URL n'est pas une adresse complète : ${JSON.stringify(PUBLIC_URL)}. Écris-la en entier, comme https://tempo.exemple.`);
   process.exit(1);
 }
+// Avant tout le reste : sinon, un arrêt demandé pendant le démarrage coupe le serveur net.
+for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => {
+  server.close(() => { db.close(); process.exit(0); });
+  server.closeIdleConnections();
+  setTimeout(() => server.closeAllConnections(), 5000).unref(); // Une demande bloquée ne retarde pas l'arrêt.
+});
 const db = openData(), courses = createCourses({ db, icsUrl: ICS_URL });
 const server = http.createServer(createApp({ db, courses, site: loadFiles(fileURLToPath(new URL("../app", import.meta.url))), publicUrl: PUBLIC_URL, menusKey: MENUS_KEY }));
 server.listen(Number(PORT), () => console.log(`Tempo écoute sur le port ${PORT}.`));
@@ -19,9 +25,3 @@ if (PUBLIC_URL.includes("ADRESSE_DE_TEMPO")) console.log("PUBLIC_URL n'est pas r
 if (!db.password()) console.log("Aucun mot de passe : lance « node server/cli.js mot-de-passe » dans le conteneur.");
 courses.read();
 setInterval(courses.read, 15 * 60e3).unref();
-
-for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => {
-  server.close(() => { db.close(); process.exit(0); });
-  server.closeIdleConnections();
-  setTimeout(() => server.closeAllConnections(), 5000).unref(); // Une demande bloquée ne retarde pas l'arrêt.
-});
