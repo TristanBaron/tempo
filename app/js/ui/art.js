@@ -21,8 +21,17 @@ function gradient(stops, attrs = {}, type = "linearGradient") {
 }
 const backdrop = (light, dark) => {
   const [defs, fill] = gradient([[0, light], [1, dark]], { cx: .3, cy: .15, r: 1.05 }, "radialGradient");
-  return [defs, s("rect", { width: W, height: H, fill })];
+  return [defs, s("rect", { width: W, height: H, fill, class: "back", "data-light": light, "data-dark": dark })];
 };
+// Zone utile du dessin (x, y, largeur, hauteur), pour les vignettes étroites.
+const framed = (box, svg) => { svg.dataset.frame = box; return svg; };
+// Vignette du calendrier : le dessin y tient en entier, quelle que soit sa hauteur, et son fond remplit le reste.
+export function thumb(svg) {
+  const back = svg.querySelector(".back"), { light, dark } = back.dataset; back.remove();
+  svg.setAttribute("viewBox", svg.dataset.frame ?? "56 24 208 136"); svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+  const box = document.createElement("span"); box.className = "thumb"; box.style.background = `radial-gradient(circle at 30% 15%,${light},${dark})`; box.append(svg);
+  return box;
+}
 const at = (x, y, r = 0, k = 1) => ({ transform: `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${r.toFixed(0)}) scale(${k})` });
 const dot = (cx, cy, r, fill, more = {}) => s("circle", { cx, cy, r, fill, ...more });
 
@@ -118,16 +127,16 @@ function bowl(title, names, rnd) {
 }
 export function mealArt(meal, source = meal) {
   const title = plain(meal.title), names = source.ingredients.map(i => plain(i.name)), rnd = random(title);
-  if (/shake|smoothie(?! bowl)|milkshake/.test(title)) return glass(title, names, rnd);
-  if (/pancake|crepe|galettes? de sarrasin|gaufre/.test(title)) return stack(title, names, rnd);
-  if (/gratin|roti|au four|lasagne|plaque/.test(title)) return dish(title, names, rnd);
-  return bowl(title, names, rnd);
+  if (/shake|smoothie(?! bowl)|milkshake/.test(title)) return framed("70 -4 180 184", glass(title, names, rnd));
+  if (/pancake|crepe|galettes? de sarrasin|gaufre/.test(title)) return framed("32 40 256 136", stack(title, names, rnd));
+  if (/gratin|roti|au four|lasagne|plaque/.test(title)) return framed("4 12 312 156", dish(title, names, rnd));
+  return framed("64 0 192 192", bowl(title, names, rnd));
 }
 export function trayArt() {
-  return canvas(backdrop("#4a5568", "#14171e"), s("rect", { x: 38, y: 26, width: 244, height: 140, rx: 20, fill: "#000", opacity: .3 }), s("rect", { x: 32, y: 18, width: 256, height: 142, rx: 20, fill: "#d8dde6" }), s("rect", { x: 42, y: 28, width: 236, height: 122, rx: 13, fill: "#b9c1ce" }),
+  return framed("28 14 264 152", canvas(backdrop("#4a5568", "#14171e"), s("rect", { x: 38, y: 26, width: 244, height: 140, rx: 20, fill: "#000", opacity: .3 }), s("rect", { x: 32, y: 18, width: 256, height: 142, rx: 20, fill: "#d8dde6" }), s("rect", { x: 42, y: 28, width: 236, height: 122, rx: 13, fill: "#b9c1ce" }),
     dot(130, 92, 52, "#fff"), dot(130, 92, 40, "#e9e6df"), s("path", { d: "M130 52A40 40 0 0 1 130 132Z", fill: "#e6b04c" }), dot(114, 92, 15, "#a5532c"),
     dot(226, 64, 26, "#fff"), dot(226, 64, 19, "#6aa84a"), s("rect", { x: 200, y: 102, width: 54, height: 36, rx: 9, fill: "#fff" }), dot(227, 120, 11, "#e2573c"),
-    s("path", { d: "M58 60V126M52 60V78Q52 84 58 84 64 84 64 78V60", stroke: "#fff", "stroke-width": 4, "stroke-linecap": "round", fill: "none" }));
+    s("path", { d: "M58 60V126M52 60V78Q52 84 58 84 64 84 64 78V60", stroke: "#fff", "stroke-width": 4, "stroke-linecap": "round", fill: "none" })));
 }
 
 // --- Cours ---

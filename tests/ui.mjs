@@ -599,6 +599,11 @@ test("gluten et lactose : un plat possible le week-end, ou aucun", { hash: "#reg
 test("plat avec gluten un jour de CROUS : signalé dans les menus", { hash: "#repas", db: { ...db0, "meals/2027-01-05_soir": meal("2027-01-05", "soir", { title: "Pâtes au thon", ingredients: [{ name: "Pâtes de blé", qty: 140, unit: "g", aisle: "Épicerie" }] }) } }, async ({ main }) => {
   await main.getByText("à vérifier dans ces menus").click(); await see(main, "mardi 5 janvier : « Pâtes au thon » contient du gluten, un jour de CROUS.");
 });
+test("dessin d'un cours : entier dans sa vignette, même dans un bloc haut ou court", { hash: "#semaine", width: 1500, events: ["Anglais", "POO", "Projet S5", "Bases de données", "Réseaux"].map((name, i) => event("c" + i, { summary: `TD - GI2 INFO ${name} GP1`, start: { dateTime: `2027-01-0${4 + i}T07:00:00Z` }, end: { dateTime: `2027-01-0${4 + i}T${["11:00", "07:30", "08:00", "09:00", "11:00"][i]}:00Z` } })) }, async ({ page, main }) => {
+  await page.getByRole("button", { name: "5 jours" }).click(); await see(main, "Anglais");
+  const cut = await main.locator(".block.cours .thumb").evaluateAll(list => list.map(t => { const r = t.getBoundingClientRect(); return [...t.querySelectorAll("svg > :not(defs):not([opacity='.05']):not([opacity='0.05'])")].filter(e => { const b = e.getBoundingClientRect(); return b.left < r.left - 1 || b.right > r.right + 1 || b.top < r.top - 1 || b.bottom > r.bottom + 1; }).length; }));
+  assert.deepEqual(cut, [0, 0, 0, 0, 0]);
+});
 test("aucune trace de la génération dans l'app", { hash: "#repas", db: { "settings/meals": settings } }, async ({ page, main }) => {
   await see(main, /Pas encore de menus/); assert.equal(await page.getByRole("button", { name: /Générer|Compléter|Changer ce plat/ }).count(), 0);
 });

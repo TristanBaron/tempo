@@ -1,6 +1,7 @@
 // Semaine : calendrier vertical, en vue jour, 5 jours, week-end ou 7 jours.
 import { capital, formatDay, parisParts, weekDays } from "../dates.js";
 import { freeSlots, hourRange, lanes, minutesOf } from "../timeline.js";
+import { thumb } from "./art.js";
 import { empty, h } from "./dom.js";
 import { coursesNotice, dayItems } from "./shared.js";
 import { taskRow } from "./tasks.js";
@@ -15,7 +16,7 @@ function block({ item, start, minutes, lane, of }, first, now) {
     className: `block ${item.kind}${past ? " past" : ""}${item.done ? " finished" : ""}`, ...(item.open && { type: "button", onclick: item.open }),
     "aria-label": item.aria ?? `${item.title}, ${times}`, title: `${item.title}, ${times}`,
     style: `--start:${start - first * 60};--length:${minutes};--lane:${lane};--of:${of};--tint:${item.color}`,
-  }, h("span", { className: "thumb" }, item.art()), h("span", { className: "text" }, h("b", {}, item.title), h("span", { className: "info" }, item.kind === "cours" ? item.room : item.sub), item.alert && h("span", { className: "info alert" }, item.alert), h("span", { className: "hours" }, times)));
+  }, thumb(item.art()), h("span", { className: "text" }, h("b", {}, item.title), h("span", { className: "info" }, item.kind === "cours" ? item.room : item.sub), item.alert && h("span", { className: "info alert" }, item.alert), h("span", { className: "hours" }, times)));
 }
 
 export function render(root, state, actions) {
