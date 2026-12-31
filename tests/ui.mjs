@@ -18,11 +18,11 @@ const courseDocs = events => ({ "courses/2027-01-04": { courses: events.map(pars
 let failed = 0;
 const queue = [];
 const test = (...args) => queue.push(args);
-// login : false pour arriver sans session. install : horloge pilotée par le test. before : préparation de la page.
-async function run(kind, name, { db: docs = {}, events = [], hash = "", width = 390, login = true, password, install = false, before, courses } = {}, fn) {
+// login : false pour arriver sans session. install : horloge pilotée par le test. before : préparation de la page. touch : écran tactile.
+async function run(kind, name, { db: docs = {}, events = [], hash = "", width = 390, login = true, password, install = false, before, courses, touch = false } = {}, fn) {
   if (process.argv[2] && !name.includes(process.argv[2])) return;
   const at = new Date(NOW), server = await startServer({ docs: { ...courseDocs(events), ...docs }, now: () => at, password, courses: courses && { refresh: () => courses(server.db) } });
-  const ctx = await browsers[kind].newContext({ viewport: { width, height: 800 }, serviceWorkers: "block" });
+  const ctx = await browsers[kind].newContext({ viewport: { width, height: 800 }, hasTouch: touch, serviceWorkers: "block" });
   if (login) await ctx.addCookies([server.cookie]);
   await ctx.route(u => !u.href.startsWith(server.url), r => r.abort());
   const errors = [];
@@ -515,6 +515,15 @@ test("matériel vide refusé", { hash: "#reglages", db: slow }, async ({ page, m
 test("message affiché avant une fenêtre : il n'y entre pas", { hash: "#reglages", db: slow, courses: () => {} }, async ({ page, main, dialog, btn }) => {
   const note = page.locator("#toast"); await btn("Actualiser", main).click(); await see(note, "Cours actualisés."); await btn("Noter mon poids", main).click(); await dialog.waitFor(); assert.equal(await note.textContent(), "");
   await dialog.getByLabel("Poids").fill("7"); await btn("Enregistrer", dialog).click(); await told(page, "Vérifie le poids saisi.");
+});
+test("date d'une nouvelle tâche : champ reconnaissable au doigt, même vide", { hash: "#taches", touch: true, db: { "tasks/a": task("Dossier") } }, async ({ page, main, kind }) => {
+  await see(main, "Dossier"); const due = page.getByLabel("Date, facultative"), sign = page.locator("#quick .icon"); await sign.waitFor();
+  const [field, icon, padding] = [await due.boundingBox(), await sign.boundingBox(), await due.evaluate(e => parseFloat(getComputedStyle(e).paddingLeft))];
+  assert.ok(icon.x > field.x && icon.y > field.y && icon.y + icon.height < field.y + field.height && icon.x + icon.width <= field.x + padding, "dessin dans la marge du champ");
+  await page.touchscreen.tap(icon.x + 12, icon.y + 12); assert.equal(await due.evaluate(e => e === document.activeElement), true); await page.screenshot({ path: `tests/captures/date-tache-${kind}.png` });
+});
+test("date d'une nouvelle tâche : pas de dessin en plus à la souris", { hash: "#taches", db: { "tasks/a": task("Dossier") } }, async ({ page, main }) => {
+  await see(main, "Dossier"); assert.equal(await page.locator("#quick .icon").isVisible(), false);
 });
 test("aucune trace de la génération dans l'app", { hash: "#repas", db: { "settings/meals": settings } }, async ({ page, main }) => {
   await see(main, /Pas encore de menus/); assert.equal(await page.getByRole("button", { name: /Générer|Compléter|Changer ce plat/ }).count(), 0);
