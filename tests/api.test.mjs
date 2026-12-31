@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -144,6 +144,39 @@ test("panne interne : 500 sans détail, journal sans contenu, serveur toujours l
   assert.match(logs[0], /^POST \/api\/sync : /);
   assert.doesNotMatch(logs[0], /privé/);
   assert.equal((await call("/api/health")).status, 200);
+});
+test("autre adresse que la nôtre : dite une fois dans le journal, cinq au plus", async t => {
+  const { call, sync, logs } = await start(t), from = async Origin => assert.equal((await sync({}, { Origin })).status, 403);
+  await from("https://autre.exemple"); await from("https://autre.exemple");
+  assert.equal((await call("/api/sync", { method: "POST" })).status, 403); // sans Origin
+  assert.deepEqual(logs, ['Adresse refusée : "https://autre.exemple" au lieu de "https://tempo.exemple" (PUBLIC_URL).']);
+  for (let i = 0; i < 9; i++) await from(`https://robot${i}.exemple`);
+  assert.equal(logs.length, 5);
+});
+test("adresse reçue d'un inconnu : coupée et sans danger pour le journal", async t => {
+  const { sync, logs } = await start(t), long = 'x"' + "y".repeat(200);
+  for (const Origin of [long, long + "z", "\x9b2J"]) await sync({}, { Origin });
+  assert.deepEqual(logs.map(l => l.match(/^Adresse refusée : (".*") au lieu de "https:\/\/tempo\.exemple" \(PUBLIC_URL\)\.$/)[1]), [JSON.stringify(long.slice(0, 100)), '"?2J"']);
+});
+// Le vrai programme, avec ses propres données.
+function launch(t, env) {
+  const dir = mkdtempSync(join(tmpdir(), "tempo-")), p = spawn(process.execPath, [fileURLToPath(new URL("../server/main.js", import.meta.url))], { env: { ...process.env, DATA_DIR: dir, PORT: "0", ...env } });
+  const closed = once(p, "close"); let text = "";
+  for (const s of [p.stdout, p.stderr]) s.setEncoding("utf8").on("data", d => (text += d));
+  t.after(async () => { p.kill(); await closed; rmSync(dir, { recursive: true }); });
+  return { dir, p, closed, text: () => text };
+}
+test("adresse publique incomplète : une ligne claire et l'arrêt, sans toucher aux données", async t => {
+  for (const PUBLIC_URL of ["tempo.exemple", "tempo.exemple:443", "", "ftp://tempo.exemple"]) {
+    const { dir, closed, text } = launch(t, { PUBLIC_URL });
+    assert.deepEqual([(await closed)[0], text()], [1, `PUBLIC_URL n'est pas une adresse complète : ${JSON.stringify(PUBLIC_URL)}. Écris-la en entier, comme https://tempo.exemple.\n`]);
+    assert.deepEqual(readdirSync(dir), []);
+  }
+});
+test("adresse publique jamais remplie : dite au démarrage", async t => {
+  const { p, text } = launch(t, { PUBLIC_URL: "https://ADRESSE_DE_TEMPO" });
+  while (!text().includes("Tempo écoute")) await once(p.stdout, "data");
+  assert.ok(text().split("\n").includes("PUBLIC_URL n'est pas remplie : remplace ADRESSE_DE_TEMPO par l'adresse de l'app."), text());
 });
 test("arrêt demandé par le conteneur : propre et rapide", { skip: process.platform === "win32" && "signal propre à Linux" }, async t => {
   const dir = mkdtempSync(join(tmpdir(), "tempo-"));

@@ -8,9 +8,14 @@ import { loadFiles } from "./static.js";
 
 const { PORT = "8080", PUBLIC_URL = `http://localhost:${PORT}`, MENUS_KEY, ICS_URL } = process.env;
 
+if (!["http:", "https:"].includes(URL.parse(PUBLIC_URL)?.protocol)) {
+  console.error(`PUBLIC_URL n'est pas une adresse complète : ${JSON.stringify(PUBLIC_URL)}. Écris-la en entier, comme https://tempo.exemple.`);
+  process.exit(1);
+}
 const db = openData(), courses = createCourses({ db, icsUrl: ICS_URL });
 const server = http.createServer(createApp({ db, courses, site: loadFiles(fileURLToPath(new URL("../app", import.meta.url))), publicUrl: PUBLIC_URL, menusKey: MENUS_KEY }));
 server.listen(Number(PORT), () => console.log(`Tempo écoute sur le port ${PORT}.`));
+if (PUBLIC_URL.includes("ADRESSE_DE_TEMPO")) console.log("PUBLIC_URL n'est pas remplie : remplace ADRESSE_DE_TEMPO par l'adresse de l'app.");
 if (!db.password()) console.log("Aucun mot de passe : lance « node server/cli.js mot-de-passe » dans le conteneur.");
 courses.read();
 setInterval(courses.read, 15 * 60e3).unref();

@@ -231,6 +231,16 @@ test("serveur injoignable : données déjà reçues affichées", { db: { "tasks/
 test("première visite sans serveur : expliqué, puis repris", { db: { "tasks/a": task("Dossier") }, before: () => { const real = window.fetch; window.fetch = (...a) => (window.__up ? real(...a) : Promise.reject(new TypeError("réseau"))); } }, async ({ page, main, refresh }) => {
   await see(main, /Impossible de joindre le serveur/); await page.evaluate(() => { window.__up = true; }); await refresh(); await see(main, "Dossier");
 });
+test("première visite, adresse refusée par le serveur : expliquée, puis reprise", { login: false, db: { "tasks/a": task("Dossier") } }, async ({ page, main, ctx, server, refresh, kind }) => {
+  await main.getByLabel("Mot de passe").waitFor(); server.use(undefined, "https://autre.exemple"); await page.reload();
+  await see(main, `Le serveur refuse cette adresse. Dans sa configuration, PUBLIC_URL doit être exactement ${server.url}.`); await page.screenshot({ path: `tests/captures/adresse-refusee-390-${kind}.png` });
+  server.use(); await refresh(); await main.getByLabel("Mot de passe").waitFor(); await ctx.addCookies([server.cookie]); await refresh(); await see(main, "Dossier");
+});
+test("adresse refusée ensuite : données visibles, modification gardée puis envoyée", { hash: "#taches", db: { "tasks/a": task("Dossier") } }, async ({ page, main, state, server, refresh, data, kind }) => {
+  await see(main, "Dossier"); server.use(undefined, "https://autre.exemple"); await addTask(page, "Gardée"); await until(async () => (await state.innerText()) === "Adresse refusée par le serveur, 1 modification en attente", "refus et attente");
+  await see(main, "Dossier"); await page.screenshot({ path: `tests/captures/adresse-refusee-attente-390-${kind}.png` });
+  server.use(); await refresh(); await until(async () => (await state.innerText()) === "À jour, 08:00", "à jour"); assert.ok(Object.values(await data()).some(d => d.title === "Gardée"));
+});
 test("session expirée : données visibles, modification envoyée après reconnexion", { hash: "#taches", password: PASSWORD, db: { "tasks/a": task("Dossier") } }, async ({ page, main, dialog, state, server, refresh, data }) => {
   await see(main, "Dossier"); server.db.sessions.endAll(); await refresh(); await see(state, "Reconnecte-toi");
   await see(main, "Dossier"); await addTask(page, "Écrite sans session"); await see(state, /1 modification en attente/);

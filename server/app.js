@@ -6,6 +6,7 @@ import { sendFile } from "./static.js";
 
 const MAX_BODY = 1024 * 1024, MAX_LOGIN = 10 * 1024;
 const MIN_KEY = 32, MAX_OPS = 200;
+const MAX_REFUSED = 5; // Un robot ne doit pas remplir le journal.
 
 const HEADERS = {
   // Styles en ligne : quelques tailles et couleurs sont calculées par l'app.
@@ -20,11 +21,22 @@ export function createApp({ db, courses, site, publicUrl, menusKey, secureCookie
   const auth = db && createAuth({ db, now, secureCookie });
   const origin = publicUrl && new URL(publicUrl).origin;
 
+  // PUBLIC_URL mal recopiée : tout est refusé, et le journal dit pourquoi, une fois par adresse.
+  const refused = new Set();
+  function report(received = "") {
+    const address = received.slice(0, 100).replace(/[\x7f-\x9f]/g, "?"); // Ces caractères peuvent commander un terminal.
+    if (!address || refused.has(address) || refused.size === MAX_REFUSED) return;
+    refused.add(address);
+    log(`Adresse refusée : ${JSON.stringify(address)} au lieu de ${JSON.stringify(origin)} (PUBLIC_URL).`);
+  }
+
   // Chaque route annonce son accès : public, page (notre site), session (notre site et connecté) ou key.
   const access = {
     public() {},
     page(req) {
-      if (!origin || req.headers.origin !== origin) throw new HttpError(403, "Demande refusée.");
+      if (origin && req.headers.origin === origin) return;
+      report(req.headers.origin);
+      throw new HttpError(403, "Demande refusée.");
     },
     session(req, res) {
       access.page(req);

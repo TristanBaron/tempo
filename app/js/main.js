@@ -9,7 +9,7 @@ import { endSession, loginScreen, openLogin } from "./ui/login.js";
 import * as meals from "./ui/meals.js";
 import * as settings from "./ui/settings.js";
 import * as sport from "./ui/sport.js";
-import { statusText } from "./ui/status.js";
+import { problemText, statusText } from "./ui/status.js";
 import * as tasks from "./ui/tasks.js";
 import * as today from "./ui/today.js";
 import * as week from "./ui/week.js";
@@ -68,7 +68,7 @@ function render({ idle } = {}) {
     if (!$("login")) root.replaceChildren(loginScreen(signedIn)); // La saisie en cours est gardée.
     return;
   }
-  if (unknown()) return root.replaceChildren(empty(tried ? "Impossible de joindre le serveur. Vérifie ton réseau, l'app continue d'essayer." : "Chargement…"));
+  if (unknown()) return root.replaceChildren(empty(tried ? problemText(store.status().state, location) : "Chargement…"));
   const next = document.createElement("div"), restore = tab === shownTab && remember(root);
   screens[tab].render(next, state, actions);
   if (idle && look(next) === look(root)) return; // ne pas couper un appui ou un défilement pour rien

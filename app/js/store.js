@@ -4,17 +4,18 @@ import { applyOp, isObject } from "./ops.js";
 const MAX_OPS = 200, MAX_BYTES = 900 * 1024; // Sous les limites du serveur : 200 lots et 1 Mo.
 const FILTERS = { "==": (a, b) => a === b, ">=": (a, b) => a >= b };
 
+const FAILURES = { 401: "login", 403: "refused" }; // Tout autre échec compte comme « hors ligne ».
 const failure = code => Object.assign(new Error(code), { code });
+const stateOf = e => (Object.values(FAILURES).includes(e.code) ? e.code : "offline");
 const sizeOf = value => new TextEncoder().encode(JSON.stringify(value)).length;
 
 // Envoi au serveur. Le délai évite qu'une connexion figée bloque la file.
 export const httpSend = ({ fetch = globalThis.fetch, url = "/api/sync", timeout = 20e3 } = {}) => async body => {
   try {
     const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeout) });
-    if (r.status === 401) throw failure("login");
-    if (!r.ok) throw failure("offline");
+    if (!r.ok) throw failure(FAILURES[r.status]);
     return await r.json();
-  } catch (e) { throw e.code === "login" ? e : failure("offline"); }
+  } catch (e) { throw failure(stateOf(e)); }
 };
 
 // Une page d'erreur ou un portail Wi-Fi ne doit jamais passer pour une réponse du serveur.
@@ -94,7 +95,7 @@ export async function openStore(local, { send, onStatus = () => {}, onRefused = 
   });
   async function run() {
     try { while (await exchange()); }
-    catch (e) { state = e.code === "login" ? "login" : "offline"; notify(); }
+    catch (e) { state = stateOf(e); notify(); }
     return { ...status(), state };
   }
   // Une demande faite pendant un envoi en lance un autre ensuite : le premier a pu partir trop tôt.

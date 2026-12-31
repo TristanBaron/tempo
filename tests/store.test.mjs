@@ -99,12 +99,24 @@ test("réponse inattendue : hors ligne, rien de perdu", async t => {
   await good.store.put("tasks/a", { n: 1 }); await good.store.sync(); await good.store.put("tasks/b", { n: 1 });
   const json = (b, status = 200) => new Response(JSON.stringify(b), { status }), full = { epoch: "e", rev: 1, reset: true, docs: [], results: [] };
   const answers = [() => new Response("<html>", { status: 200 }), () => json({}, 502), () => json({ ...full, epoch: undefined }), () => json(null), () => json(full), () => json({ ...full, docs: [{ path: 3 }] }),
-    () => { throw new TypeError("réseau"); }, () => json({ error: "x" }, 403)];
+    () => { throw new TypeError("réseau"); }];
   for (const answer of answers) {
     const d = await device(db, { local: good.local, send: httpSend({ fetch: async () => answer() }) });
     assert.deepEqual(await d.store.sync(), { state: "offline", pending: 1, lastSync: NOW });
     assert.deepEqual(d.list("tasks").map(x => x.id), ["a", "b"]);
   }
+});
+test("adresse refusée par le serveur : dite telle quelle, file gardée puis envoyée", async t => {
+  const db = server(t), { store, net, list, local, statuses } = await device(db);
+  await store.put("tasks/a", { n: 1 }); await store.sync(); await store.put("tasks/b", { n: 1 });
+  const real = await device(db, { local, send: httpSend({ fetch: async () => Response.json({ error: "Demande refusée." }, { status: 403 }) }) });
+  assert.deepEqual(await real.store.sync(), { state: "refused", pending: 1, lastSync: NOW });
+  net.fail = "refused";
+  for (let i = 0; i < 2; i++) assert.deepEqual(await store.sync(), { state: "refused", pending: 1, lastSync: NOW });
+  assert.deepEqual([statuses.at(-1).state, list("tasks").map(x => x.id), db.list("tasks").length], ["refused", ["a", "b"], 1]);
+  net.fail = null;
+  assert.deepEqual(await store.sync(), { state: "ok", pending: 0, lastSync: NOW });
+  assert.deepEqual(db.list("tasks").map(x => x.id), ["a", "b"]);
 });
 test("envoi HTTP : forme de la demande, 401 et attente trop longue", async t => {
   const calls = [], ok = httpSend({ fetch: async (...a) => { calls.push(a); return Response.json({ fait: 1 }); } });

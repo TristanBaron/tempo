@@ -21,8 +21,8 @@ export async function startServer({ docs = {}, now = () => new Date(), password,
   const server = http.createServer((q, r) => (down ? q.socket.destroy() : app(q, r))).listen(0);
   await once(server, "listening");
   const url = `http://localhost:${server.address().port}`;
-  // Change les fichiers servis, comme après une mise à jour.
-  const use = files => { app = createApp({ db, site: files, publicUrl: url, secureCookie: false, now, courses }); };
-  use(site);
+  // Change les fichiers servis, comme après une mise à jour, ou l'adresse réglée. Un refus voulu ne remplit pas la sortie des tests.
+  const use = (files = site, publicUrl = url) => { app = createApp({ db, site: files, publicUrl, secureCookie: false, now, courses, ...(publicUrl !== url && { log() {} }) }); };
+  use();
   return { url, db, use, stop(value) { down = value; if (value) server.closeAllConnections(); }, cookie: { name: "tempo", value: token, url, httpOnly: true, sameSite: "Strict" }, close() { server.closeAllConnections(); server.close(); db.close(); } };
 }
