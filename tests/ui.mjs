@@ -457,6 +457,12 @@ test("rien de nouveau : l'accueil n'est pas redessiné toutes les 30 secondes", 
   await until(async () => /À jour/.test(await state.innerText()), "à jour"); await main.locator("button.card").first().focus(); const card = () => page.evaluate(() => (document.querySelector("main").firstElementChild.same ??= Math.random()));
   const before = await card(); await page.clock.runFor(31e3); assert.equal(await card(), before); assert.match(await page.evaluate(() => document.activeElement.className), /card/);
 });
+test("répétition arrêtée : la séance faite reste, même cochée ailleurs entre-temps", { hash: "#sport", db: { ...w1, ...s1({ weekly: true }) } }, async ({ main, dialog, btn, data, other }) => {
+  await btn("Haut du corps, mardi 5 janvier", main).click(); await other("sessions/s", { ...s1({ weekly: true })["sessions/s"], doneDates: ["2027-01-05"] }); await main.locator(".tick").waitFor();
+  await btn("Arrêter la répétition", dialog).click(); await dialog.waitFor({ state: "detached" }); assert.equal((await data())["sessions/s"].until, "2027-01-06"); await main.locator(".tick").waitFor(); assert.equal(await main.getByText("chaque semaine").count(), 0);
+  await btn("Haut du corps, mardi 5 janvier", main).click(); await btn("Déplacer", dialog).waitFor(); assert.equal(await btn("Arrêter la répétition", dialog).count(), 0); await btn("Fermer", dialog).click();
+  await btn("Semaine suivante").click(); await see(main, "Aucune séance cette semaine.");
+});
 test("aucune trace de la génération dans l'app", { hash: "#repas", db: { "settings/meals": settings } }, async ({ page, main }) => {
   await see(main, /Pas encore de menus/); assert.equal(await page.getByRole("button", { name: /Générer|Compléter|Changer ce plat/ }).count(), 0);
 });
