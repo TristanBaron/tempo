@@ -182,6 +182,8 @@ $("quick").onsubmit = async e => {
 function route() {
   const tab = location.hash.slice(1);
   state.tab = screens[tab] ? tab : "aujourdhui";
+  // L'accueil parle d'aujourd'hui : ses liens ouvrent la semaine en cours.
+  if (state.tab === "aujourdhui") Object.assign(state, { monday: mondayOf(state.today), weekday: weekdayNow() });
   render();
   scrollTo(0, 0);
 }

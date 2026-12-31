@@ -439,6 +439,11 @@ test("app rouverte le lendemain : le bon jour tout de suite, même sans réseau"
 test("app rouverte plus tard dans la journée : le moment suit l'heure", { db: db0, events: [event("a", { start: { dateTime: "2027-01-05T06:00:00Z" }, end: { dateTime: "2027-01-05T08:00:00Z" } }), event("b", { summary: "CM - GI2 INFO Réseaux", start: { dateTime: "2027-01-05T13:00:00Z" }, end: { dateTime: "2027-01-05T15:00:00Z" } })] }, async ({ page, main }) => {
   const hero = main.locator(".hero"); await see(hero, "Anglais"); await page.clock.setFixedTime(new Date("2027-01-05T14:00:00Z")); await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await see(hero, "Réseaux"); await see(hero, "En cours jusqu'à 16:00");
 });
+test("depuis l'accueil, tout ouvre la semaine en cours", { hash: "#semaine", db: db0 }, async ({ page, main, btn }) => {
+  const title = page.locator("h1"), home = async () => { await btn("Semaine suivante").click(); await see(title, "11 au 17 janvier"); await page.evaluate(() => (location.hash = "aujourdhui")); await see(title, "Mardi 5 janvier"); };
+  await btn(/vendredi 8 janvier/, main).click(); await home(); await btn("Ma semaine", main).click(); await see(title, "4 au 10 janvier"); assert.equal(await btn(/mardi 5 janvier/, main).getAttribute("aria-current"), "date");
+  await home(); await main.locator("a.tile[href='#courses']").click(); await see(title, "4 au 10 janvier"); await see(main, "Épicerie");
+});
 test("aucune trace de la génération dans l'app", { hash: "#repas", db: { "settings/meals": settings } }, async ({ page, main }) => {
   await see(main, /Pas encore de menus/); assert.equal(await page.getByRole("button", { name: /Générer|Compléter|Changer ce plat/ }).count(), 0);
 });
