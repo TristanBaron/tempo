@@ -65,8 +65,8 @@ dialog.addEventListener("close", () => { if (!dialog.open) { show(""); document.
 // Sans limite, une année à 5 chiffres est acceptée. Les mêmes sont dans index.html.
 const DATES = { min: "2000-01-01", max: "2099-12-31" };
 // Contrôle refait ici : tous les navigateurs ne le font pas. Une date vide est acceptée.
-export function checkDate(value) {
-  const ok = !value || (isDate(value) && value >= DATES.min && value <= DATES.max);
+export function checkDate(value, { min, max } = DATES) {
+  const ok = !value || (isDate(value) && value >= min && value <= max);
   if (!ok) toast("Vérifie la date saisie.");
   return ok;
 }
@@ -89,7 +89,7 @@ export function openForm(title, fields, onSubmit) {
   const token = openDialog(h("h2", {}, title), h("form", {
     onsubmit: async e => {
       e.preventDefault();
-      if (save.disabled || !fields.every(f => f.type !== "date" || checkDate(inputs[f.name].value))) return;
+      if (save.disabled || !fields.every(f => f.type !== "date" || checkDate(inputs[f.name].value, f))) return;
       const blank = fields.find(f => f.required && f.type !== "checkbox" && !inputs[f.name].value.trim()); // des espaces ne sont pas une réponse
       if (blank) return toast(`Remplis le champ « ${blank.label} ».`);
       save.disabled = true;

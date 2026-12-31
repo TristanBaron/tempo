@@ -468,6 +468,11 @@ test("vieille tâche cochée : en tête des tâches faites", { hash: "#taches", 
   assert.deepEqual((await main.locator(".check.done label").allInnerTexts()).slice(0, 2), ["Rendre le livre", "Faite 24"]); assert.equal((await data())["tasks/a"].doneAt, Date.parse(NOW));
   await book.uncheck(); await see(main, "Sans date"); assert.deepEqual([(await data())["tasks/a"].done, (await data())["tasks/a"].doneAt], [false, null]);
 });
+test("pesée datée de demain refusée, même sans contrôle du navigateur", { hash: "#reglages", db: slow }, async ({ page, main, dialog, btn, data }) => {
+  await btn("Noter mon poids", main).click(); const date = dialog.getByLabel("Date"); await date.evaluate(e => e.removeAttribute("max")); await date.fill("2027-01-06"); await dialog.getByLabel("Poids").fill("70");
+  await btn("Enregistrer", dialog).click(); await told(page, "Vérifie la date saisie."); assert.equal((await data())["weights/2027-01-06"], undefined);
+  await date.fill("2027-01-04"); await btn("Enregistrer", dialog).click(); await dialog.waitFor({ state: "detached" }); assert.deepEqual((await data())["weights/2027-01-04"], { kg: 70 });
+});
 test("aucune trace de la génération dans l'app", { hash: "#repas", db: { "settings/meals": settings } }, async ({ page, main }) => {
   await see(main, /Pas encore de menus/); assert.equal(await page.getByRole("button", { name: /Générer|Compléter|Changer ce plat/ }).count(), 0);
 });
