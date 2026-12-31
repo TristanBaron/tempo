@@ -36,7 +36,7 @@ Tempo est un projet personnel en cours de développement. L'app se connecte à s
 
 - **App** : HTML, CSS et modules JavaScript natifs, sans framework ni compilation.
 - **Serveur** : Node.js, sans dépendance à l'exécution.
-- **Données** : SQLite, dans un dossier conservé hors du conteneur (à venir).
+- **Données** : SQLite, dans un dossier conservé hors du conteneur.
 
 | Dossier | Contenu |
 |---|---|
@@ -64,11 +64,11 @@ node server/cli.js mot-de-passe
 node server/main.js
 ```
 
-Les données vont dans le dossier `data/`, ignoré par Git.
+Les données vont dans le dossier `data/`, ignoré par Git. Utiliser Chrome : sans `https`, Safari peut ne pas garder la connexion.
 
 ## Héberger Tempo
 
-L'image Docker est `ghcr.io/tristanbaron/tempo`. Le [guide d'installation](docs/installation.md) détaille la mise en place sur TrueNAS, valable dans l'ensemble pour tout serveur avec Docker Compose.
+L'image Docker est `ghcr.io/tristanbaron/tempo:nas`. Il faut aussi une adresse en `https`. Le [guide d'installation](docs/installation.md) détaille la mise en place sur TrueNAS, valable dans l'ensemble pour tout serveur avec Docker Compose.
 
 ## À savoir
 

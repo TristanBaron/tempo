@@ -3,8 +3,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+const guide = read("docs/installation.md"), compose = read("deploy/docker-compose.yaml");
 
 test("le guide d'installation contient le fichier Compose à jour", () => {
-  const block = read("docs/installation.md").match(/^ {3}```yaml\n([\s\S]*?)^ {3}```/m)[1];
-  assert.equal(block.replace(/^ {3}/gm, ""), read("deploy/docker-compose.yaml"));
+  const block = guide.match(/^ {3}```yaml\n([\s\S]*?)^ {3}```/m)[1];
+  assert.equal(block.replace(/^ {3}/gm, ""), compose);
+});
+test("chaque repère et chaque variable du fichier Compose a sa ligne dans le guide", () => {
+  const listed = new Set([...guide.matchAll(/^ *\| `([A-Z_]+)` \|/gm)].map(m => m[1]));
+  const names = new Set(compose.match(/\b[A-Z_]{2,}\b/g)); // rien d'autre n'y est écrit en majuscules
+  assert.deepEqual([...names].filter(name => !listed.has(name)), []);
 });
