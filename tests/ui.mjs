@@ -431,6 +431,14 @@ test("fenêtres nommées pour les lecteurs d'écran", { hash: "#reglages", db: s
   await btn("Noter mon poids", main).click(); await page.getByRole("dialog", { name: "Noter mon poids" }).waitFor(); await btn("Annuler", dialog).click();
   await btn("Modifier", main).click(); await page.getByRole("dialog", { name: "Critères des repas" }).waitFor();
 });
+test("app rouverte le lendemain : le bon jour tout de suite, même sans réseau", { db: { ...db0, "tasks/a": task("Pour mercredi", { due: "2027-01-06" }) } }, async ({ page, main, dialog, btn, ctx }) => {
+  await see(main, "soir2027-01-05"); await ctx.setOffline(true); await page.clock.setFixedTime(new Date("2027-01-06T07:00:00Z")); await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await see(page.locator("h1"), "Mercredi 6 janvier"); await see(main, "Pour mercredi"); await see(main, "soir2027-01-06");
+  await page.evaluate(() => (location.hash = "reglages")); await btn("Noter mon poids", main).click(); assert.equal(await dialog.getByLabel("Date").inputValue(), "2027-01-06");
+});
+test("app rouverte plus tard dans la journée : le moment suit l'heure", { db: db0, events: [event("a", { start: { dateTime: "2027-01-05T06:00:00Z" }, end: { dateTime: "2027-01-05T08:00:00Z" } }), event("b", { summary: "CM - GI2 INFO Réseaux", start: { dateTime: "2027-01-05T13:00:00Z" }, end: { dateTime: "2027-01-05T15:00:00Z" } })] }, async ({ page, main }) => {
+  const hero = main.locator(".hero"); await see(hero, "Anglais"); await page.clock.setFixedTime(new Date("2027-01-05T14:00:00Z")); await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await see(hero, "Réseaux"); await see(hero, "En cours jusqu'à 16:00");
+});
 test("aucune trace de la génération dans l'app", { hash: "#repas", db: { "settings/meals": settings } }, async ({ page, main }) => {
   await see(main, /Pas encore de menus/); assert.equal(await page.getByRole("button", { name: /Générer|Compléter|Changer ce plat/ }).count(), 0);
 });

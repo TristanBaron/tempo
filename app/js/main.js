@@ -159,6 +159,7 @@ const worker = navigator.serviceWorker?.register("/sw.js", { updateViaCache: "no
 addEventListener("online", sync);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;
+  tick(); // sans attendre le réseau
   sync();
   // Une app installée reste souvent ouverte des jours : c'est ici qu'elle cherche une nouvelle version.
   worker?.then(w => w?.update()).catch(() => {});
@@ -186,11 +187,11 @@ function route() {
 }
 addEventListener("hashchange", route);
 
-setInterval(() => {
-  if (!document.hidden) sync();
+// Le moment et le jour avancent pendant que l'app est affichée, et dès qu'elle est rouverte.
+function tick() {
   const date = todayParis();
   if (date === state.today) {
-    if (["aujourdhui", "semaine"].includes(state.tab) && !document.hidden) render(); // avancement du moment
+    if (["aujourdhui", "semaine"].includes(state.tab)) render(); // avancement du moment
     return;
   }
   const before = daysBetween(mondayOf(state.today), state.today), wasCurrent = state.monday === mondayOf(state.today);
@@ -201,6 +202,11 @@ setInterval(() => {
   }
   if (store) followMeals();
   render();
+}
+setInterval(() => {
+  if (document.hidden) return;
+  tick();
+  sync();
 }, 30e3);
 
 route();
