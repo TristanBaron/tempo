@@ -17,6 +17,7 @@ test("un même produit classé dans deux rayons reste sur une ligne", () =>
 test("clé utilisable comme nom de champ", () => assert.match(groceryList([m(i("Crème de soja (20 cl)", 1))])[0].items[0].key, /^[a-z0-9-]+$/));
 test("quantités lisibles", () => {
   assert.deepEqual([formatQty(1500, "g"), formatQty(250, "ml"), formatQty(1000, "ml"), formatQty(0.5, "pièce")], ["1,5 kg", "250 ml", "1 l", "0,5"]);
+  assert.deepEqual([0.1 + 0.2, 2.5, 9.96, 12.4, 999.7].map(q => formatQty(q, "g")), ["0,3 g", "2,5 g", "10 g", "12 g", "1 kg"]);
 });
 
 test("mots de liaison ignorés, mais « sans gluten » reste distinct", () => {

@@ -22,8 +22,8 @@ export function groceryList(meals) {
 }
 
 export function formatQty(qty, unit) {
-  const n = v => v.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+  const n = (v, more = { maximumFractionDigits: 2 }) => v.toLocaleString("fr-FR", more);
   if (unit === "pièce") return n(qty);
-  if (qty >= 1000) return `${n(qty / 1000)} ${unit === "g" ? "kg" : "l"}`;
-  return `${n(Math.round(qty))} ${unit}`;
+  if (Math.round(qty) >= 1000) return `${n(qty / 1000)} ${unit === "g" ? "kg" : "l"}`;
+  return `${qty < 10 ? n(qty, { maximumSignificantDigits: 2 }) : n(Math.round(qty))} ${unit}`;
 }
