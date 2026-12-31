@@ -146,6 +146,7 @@ dialog ol{padding-inline-start:24px;line-height:1.55}dialog li+li{margin-top:10p
 .field label{color:#d6d6d6}
 #toast{position:fixed;inset:auto 16px calc(92px + env(safe-area-inset-bottom));margin:auto;width:fit-content;max-width:480px;background:var(--white);color:#111;font-weight:500;border-radius:18px;padding:13px 20px;z-index:5;box-shadow:0 8px 30px #000a}
 #toast:empty{display:none}
+dialog #toast{position:static;width:auto;max-width:none;margin:20px 0 -4px;padding:0;background:none;box-shadow:none;color:var(--bad)}
 @media(max-width:380px){nav a{min-width:50px;padding:0 13px}}
 @media(pointer:coarse){.scroller{display:none}}
 @media(min-width:700px){

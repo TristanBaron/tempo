@@ -14,13 +14,16 @@ export function h(tag, props = {}, ...children) {
   return el;
 }
 
-const dialog = document.getElementById("dialog");
+const dialog = document.getElementById("dialog"), note = document.getElementById("toast");
 export const closeDialog = () => dialog.close();
 let shown;
 // Chaque fenêtre reçoit un jeton : une réponse tardive ne ferme que la fenêtre qui l'a demandée.
 export const closeIf = token => { if (token === shown) dialog.close(); };
 export function openDialog(...content) {
   dialog.replaceChildren(...content.filter(Boolean));
+  // Une fenêtre recouvre toute la page : les messages s'affichent dedans, juste au-dessus des boutons.
+  const actions = [...dialog.querySelectorAll(".actions")].at(-1);
+  if (actions) actions.before(note); else dialog.append(note);
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
   return (shown = {});
@@ -31,12 +34,14 @@ dialog.addEventListener("click", e => { if (e.target === dialog) closeDialog(); 
 export const cover = (art, title) => h("div", { className: "cover" }, art, h("h2", {}, title), h("button", { type: "button", className: "round shut", "aria-label": "Fermer", onclick: closeDialog }, icon("close")));
 
 let timer;
+const show = message => { clearTimeout(timer); note.textContent = message; };
 export function toast(message) {
-  const el = document.getElementById("toast");
-  el.textContent = message;
-  clearTimeout(timer);
-  timer = setTimeout(() => (el.textContent = ""), 6000);
+  show(message);
+  // Dans une fenêtre, le message reste jusqu'à la correction ou la fermeture.
+  if (dialog.open) note.scrollIntoView({ block: "nearest" }); else timer = setTimeout(show, 6000, "");
 }
+dialog.addEventListener("input", () => show(""));
+dialog.addEventListener("close", () => { if (!dialog.open) { show(""); document.body.append(note); } });
 
 // Sans limite, une année à 5 chiffres est acceptée. Les mêmes sont dans index.html.
 const DATES = { min: "2000-01-01", max: "2099-12-31" };

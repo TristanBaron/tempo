@@ -48,6 +48,11 @@ async function run(kind, name, { db: docs = {}, events = [], hash = "", width = 
   await ctx.close(); server.close();
 }
 const see = (loc, text) => loc.getByText(text).first().waitFor();
+// Visible pour de vrai : rien ne recouvre le message.
+const told = async (page, text) => {
+  const toast = page.locator("#toast"); await see(toast, text);
+  assert.ok(await toast.evaluate(e => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), `message recouvert : ${text}`);
+};
 const btnCancel = t => t.btn("Annuler", t.dialog).click();
 const until = async (fn, what) => { for (let i = 0; i < 40; i++) { if (await fn()) return; await new Promise(r => setTimeout(r, 50)); } throw new Error("Attendu : " + what); };
 const w1 = { "workouts/w": { name: "Haut du corps", minutes: 60, content: "Pompes" } };
@@ -247,7 +252,7 @@ test("déconnexion simple : session fermée sur le serveur, autre onglet compris
   assert.equal(server.db.raw.prepare("SELECT count(*) n FROM sessions").get().n, 0);
 });
 test("déconnexion impossible sans réseau : rien n'est effacé", { hash: "#reglages" }, async ({ page, main, btn, ctx }) => {
-  await btn("Se déconnecter", main).waitFor(); await ctx.setOffline(true); await btn("Se déconnecter", main).click(); await see(message(page), /réseau/); await btn("Se déconnecter", main).waitFor();
+  await btn("Se déconnecter", main).waitFor(); await ctx.setOffline(true); await btn("Se déconnecter", main).click(); await told(page, /réseau/); await btn("Se déconnecter", main).waitFor();
 });
 test("tous les appareils déconnectés après confirmation", { hash: "#reglages" }, async ({ main, dialog, btn, server }) => {
   server.db.sessions.touch("autre", new Date(NOW).getTime()); const n = () => server.db.raw.prepare("SELECT count(*) n FROM sessions").get().n;
@@ -255,12 +260,12 @@ test("tous les appareils déconnectés après confirmation", { hash: "#reglages"
   await btn("Tout déconnecter", dialog).click(); await main.getByLabel("Mot de passe").waitFor(); assert.equal(n(), 0);
 });
 test("sans stockage local : utilisable en ligne, et signalé", { hash: "#taches", before: () => { IDBFactory.prototype.open = () => { throw new Error("refusé"); }; } }, async ({ page, main, data }) => {
-  await see(message(page), "Hors ligne indisponible sur ce navigateur."); await addTask(page, "Quand même"); assert.ok(Object.values(await data()).some(d => d.title === "Quand même"));
+  await told(page, "Hors ligne indisponible sur ce navigateur."); await addTask(page, "Quand même"); assert.ok(Object.values(await data()).some(d => d.title === "Quand même"));
   await page.evaluate(() => (location.hash = "reglages")); await see(main, "Hors ligne indisponible sur ce navigateur.");
 });
 test("enregistrement impossible sur l'appareil : signalé, saisie rendue", { hash: "#taches" }, async ({ page, main, data }) => {
   await data(); await page.evaluate(() => { IDBObjectStore.prototype.add = () => { throw new DOMException("plein", "QuotaExceededError"); }; });
-  await page.getByLabel("Nouvelle tâche").fill("X"); await page.keyboard.press("Enter"); await see(message(page), /Stockage plein/);
+  await page.getByLabel("Nouvelle tâche").fill("X"); await page.keyboard.press("Enter"); await told(page, /Stockage plein/);
   assert.equal(await page.getByLabel("Nouvelle tâche").inputValue(), "X"); assert.equal(await main.getByRole("checkbox").count(), 0);
 });
 test("autre appareil : tâche visible en 30 secondes, saisie conservée", { hash: "#taches", install: true }, async ({ page, main, server, state }) => {
@@ -285,19 +290,19 @@ test("échange de repas hors ligne : un seul lot, retrouvé sur le serveur", { h
 });
 test("modification refusée : expliquée et annulée", { hash: "#taches" }, async ({ page, main, data }) => {
   await page.getByLabel("Nouvelle tâche").fill("x".repeat(70 * 1024)); await page.keyboard.press("Enter");
-  await see(message(page), "Modification refusée par le serveur, j'ai remis la version précédente."); await until(async () => (await main.getByRole("checkbox").count()) === 0, "tâche retirée"); await data();
+  await told(page, "Modification refusée par le serveur, j'ai remis la version précédente."); await until(async () => (await main.getByRole("checkbox").count()) === 0, "tâche retirée"); await data();
 });
 test("cours actualisés à la demande", { hash: "#reglages", courses: async db => db.write([{ type: "put", path: "status/courses", data: { readAt: NOW, error: null } }]) }, async ({ page, main, btn }) => {
-  await see(main, "Cours lus à 07:55"); await btn("Actualiser", main).click(); await see(main, "Cours lus à 08:00"); await see(message(page), "Cours actualisés.");
+  await see(main, "Cours lus à 07:55"); await btn("Actualiser", main).click(); await see(main, "Cours lus à 08:00"); await told(page, "Cours actualisés.");
 });
 test("cours : erreur du calendrier affichée après « Actualiser »", { hash: "#reglages", courses: async db => db.write([{ type: "put", path: "status/courses", data: { readAt: "2027-01-05T06:55:00Z", error: "Calendrier injoignable." } }]) }, async ({ page, main, btn }) => {
   await btn("Actualiser", main).click(); await see(main, "Calendrier injoignable. Dernière lecture à 07:55."); assert.notEqual(await message(page).innerText(), "Cours actualisés.");
 });
 test("actualiser les cours : erreur du serveur signalée", { hash: "#reglages" }, async ({ page, main, btn }) => {
-  await see(main, "Cours lus à 07:55"); await page.route("**/api/courses", r => r.fulfill({ status: 500, body: "{}" })); await btn("Actualiser", main).click(); await see(message(page), "Cours non actualisés. Réessaie plus tard.");
+  await see(main, "Cours lus à 07:55"); await page.route("**/api/courses", r => r.fulfill({ status: 500, body: "{}" })); await btn("Actualiser", main).click(); await told(page, "Cours non actualisés. Réessaie plus tard.");
 });
 test("actualiser les cours sans réseau : expliqué", { hash: "#reglages" }, async ({ page, main, btn, ctx }) => {
-  await see(main, "Cours lus à 07:55"); await ctx.setOffline(true); await btn("Actualiser", main).click(); await see(message(page), "Il faut du réseau pour actualiser les cours."); await see(main, "Cours lus à 07:55");
+  await see(main, "Cours lus à 07:55"); await ctx.setOffline(true); await btn("Actualiser", main).click(); await told(page, "Il faut du réseau pour actualiser les cours."); await see(main, "Cours lus à 07:55");
 });
 test("date illisible déjà enregistrée : l'écran s'affiche et la tâche se corrige", { hash: "#taches", db: { "tasks/a": { title: "Vieille erreur", due: "20270-01-05", done: false, createdAt: 1 }, "tasks/b": { title: "Autre tâche", due: null, done: false, createdAt: 2 } } }, async ({ main, dialog, btn, data }) => {
   await see(main, "Autre tâche"); await btn("Modifier « Vieille erreur »", main).click(); await dialog.getByLabel("Date, facultative").fill("2027-01-06"); await btn("Enregistrer", dialog).click();
@@ -324,7 +329,7 @@ test("accueil : matinée finie, on ne parle pas de soirée", { db: { ...w1, ...s
   await see(main, "C'est tout pour aujourd'hui"); await see(main, "Profite de ta journée");
 });
 test("nom fait d'espaces refusé, la fenêtre reste ouverte", { hash: "#taches", db: { ...w1, "tasks/a": { title: "Dossier", due: null, done: false, createdAt: 1 } } }, async ({ page, main, dialog, btn, data }) => {
-  await btn("Modifier", main).click(); await dialog.getByLabel("Tâche").fill("   "); await btn("Enregistrer", dialog).click(); await see(page.locator("#toast"), "Remplis le champ « Tâche ».");
+  await btn("Modifier", main).click(); await dialog.getByLabel("Tâche").fill("   "); await btn("Enregistrer", dialog).click(); await told(page, "Remplis le champ « Tâche ».");
   await btn("Annuler", dialog).click(); assert.equal((await data())["tasks/a"].title, "Dossier");
   await page.evaluate(() => (location.hash = "sport")); await btn("Modifier Haut du corps", main).click(); await dialog.getByLabel("Nom").fill(" "); await btn("Enregistrer", dialog).click(); await btn("Annuler", dialog).click();
   assert.equal((await data())["workouts/w"].name, "Haut du corps");
@@ -332,13 +337,13 @@ test("nom fait d'espaces refusé, la fenêtre reste ouverte", { hash: "#taches",
 test("élément supprimé ailleurs pendant sa modification : signalé, saisie gardée", { hash: "#taches", db: { ...w1, "tasks/a": { title: "Dossier", due: null, done: false, createdAt: 1 }, "tasks/b": { title: "Autre", due: null, done: false, createdAt: 2 } } }, async ({ page, main, dialog, btn, server, refresh, data }) => {
   const gone = async path => { server.db.write([{ type: "remove", path }]); await refresh(); };
   await btn("Modifier « Dossier »", main).click(); await dialog.getByLabel("Tâche").fill("Long texte"); await gone("tasks/a"); await until(async () => !(await main.getByText("Dossier").count()), "tâche retirée");
-  await btn("Enregistrer", dialog).click(); await see(page.locator("#toast"), "Cette tâche a été supprimée sur un autre appareil."); assert.equal(await dialog.getByLabel("Tâche").inputValue(), "Long texte"); await btn("Annuler", dialog).click();
+  await btn("Enregistrer", dialog).click(); await told(page, "Cette tâche a été supprimée sur un autre appareil."); assert.equal(await dialog.getByLabel("Tâche").inputValue(), "Long texte"); await btn("Annuler", dialog).click();
   await page.evaluate(() => (location.hash = "sport")); await btn("Modifier Haut du corps", main).click(); await gone("workouts/w"); await until(async () => !(await main.getByText("Haut du corps").count()), "séance type retirée");
-  await btn("Enregistrer", dialog).click(); await see(page.locator("#toast"), "Cette séance type a été supprimée sur un autre appareil."); await btn("Annuler", dialog).click(); assert.equal((await data())["workouts/w"], undefined);
+  await btn("Enregistrer", dialog).click(); await told(page, "Cette séance type a été supprimée sur un autre appareil."); await btn("Annuler", dialog).click(); assert.equal((await data())["workouts/w"], undefined);
 });
 for (const weekly of [false, true]) test(`séance supprimée ailleurs puis déplacée : rien n'est créé, répétée : ${weekly}`, { hash: "#sport", db: { ...w1, ...s1({ weekly }) } }, async ({ page, main, dialog, btn, server, refresh, data }) => {
   await btn("Haut du corps, mardi 5 janvier", main).click(); await btn("Déplacer", dialog).click(); server.db.write([{ type: "remove", path: "sessions/s" }]); await refresh(); await see(main, "Aucune séance cette semaine.");
-  await dialog.getByLabel("Jour").fill("2027-01-07"); await btn("Enregistrer", dialog).click(); await see(page.locator("#toast"), "Cette séance a été supprimée sur un autre appareil."); await btn("Annuler", dialog).click();
+  await dialog.getByLabel("Jour").fill("2027-01-07"); await btn("Enregistrer", dialog).click(); await told(page, "Cette séance a été supprimée sur un autre appareil."); await btn("Annuler", dialog).click();
   await refresh(); await see(main, "Aucune séance cette semaine."); assert.deepEqual(Object.keys(await data()).filter(p => p.startsWith("sessions/")), []);
 });
 const slow = { "settings/meals": settings, "weights/2026-12-15": { kg: 70 }, "weights/2027-01-05": { kg: 70 } };
@@ -360,7 +365,7 @@ test("série déplacée : le passé et les séances cochées sont gardés", { ha
   assert.equal(await t.main.locator("button.card").count(), 1); await t.page.locator("#prev").click(); assert.equal(await t.main.locator("button.card").count(), 1);
 });
 test("série avancée avant sa séance précédente : refusée, sans doublon", { hash: "#sport", db: { ...w1, ...s1({ weekly: true, date: "2026-12-22" }) } }, async t => {
-  await move(t, "2026-12-29", true); await see(t.page.locator("#toast"), "Choisis un jour après la séance précédente, mardi 29 décembre."); await btnCancel(t); assert.equal((await sessionsIn(t.data)).length, 1);
+  await move(t, "2026-12-29", true); await told(t.page, "Choisis un jour après la séance précédente, mardi 29 décembre."); await btnCancel(t); assert.equal((await sessionsIn(t.data)).length, 1);
 });
 test("première séance d'une série avancée de deux semaines : permise", { hash: "#sport", db: { ...w1, ...s1({ weekly: true }) } }, async t => {
   await move(t, "2026-12-22", true); await t.dialog.waitFor({ state: "detached" }); assert.deepEqual((await sessionsIn(t.data)).map(s => s.date), ["2026-12-22"]);
@@ -378,8 +383,20 @@ test("première fois : les critères se renseignent", { hash: "#reglages" }, asy
   await btn("Enregistrer", dialog).click(); await see(main, "Sans porc"); const s = (await data())["settings/meals"]; assert.deepEqual([s.kcalTarget, s.equipment], [3000, ["four", "poêle"]]);
 });
 test("budget minimum au-dessus du maximum refusé", { hash: "#reglages", db: slow }, async ({ page, main, dialog, btn, data }) => {
-  await btn("Modifier", main).click(); await dialog.getByLabel("Budget minimum").fill("90"); await btn("Enregistrer", dialog).click(); await see(page.locator("#toast"), "Le budget maximum doit être au moins égal au minimum.");
+  await btn("Modifier", main).click(); await dialog.getByLabel("Budget minimum").fill("90"); await btn("Enregistrer", dialog).click(); await told(page, "Le budget maximum doit être au moins égal au minimum.");
   assert.equal((await data())["settings/meals"].budgetMin, 40); await dialog.getByLabel("Budget maximum").fill("90"); await btn("Enregistrer", dialog).click(); await until(async () => (await data())["settings/meals"].budgetMin === 90, "budget enregistré");
+});
+for (const width of [390, 1280]) test(`message d'erreur lisible dans la fenêtre ouverte, ${width}`, { hash: "#reglages", width, db: slow }, async ({ page, main, dialog, btn }) => {
+  await btn("Noter mon poids", main).click(); await dialog.getByLabel("Poids").fill("7"); await btn("Enregistrer", dialog).click(); await told(page, "Vérifie le poids saisi.");
+  await page.screenshot({ path: `tests/captures/message-${width}.png` });
+  await btn("Annuler", dialog).click(); await until(async () => (await page.locator("#toast").textContent()) === "", "message effacé avec la fenêtre");
+  await btn("Modifier", main).click(); await dialog.getByLabel("Cible par jour").fill("2000"); await btn("Enregistrer", dialog).click(); await told(page, "La cible doit être au moins égale au minimum.");
+});
+test("restes avant la cuisson : refus lisible dans la recette", { hash: "#repas", db: { ...db0, "meals/2027-01-07_soir": meal("2027-01-07", "soir", { batchOf: "2027-01-05_soir", ingredients: [] }) } }, async ({ page, main, dialog, btn }) => {
+  await btn(/soir2027-01-05/, main).click(); await dialog.getByLabel("Déplacer vers").selectOption("2027-01-08"); await told(page, /tu mangerais les restes/);
+});
+test("déconnexion partout sans réseau : expliquée dans la fenêtre", { hash: "#reglages" }, async ({ page, main, dialog, btn, ctx }) => {
+  await btn("Déconnecter tous les appareils", main).click(); await ctx.setOffline(true); await btn("Tout déconnecter", dialog).click(); await told(page, "Il faut du réseau pour te déconnecter.");
 });
 test("aucune trace de la génération dans l'app", { hash: "#repas", db: { "settings/meals": settings } }, async ({ page, main }) => {
   await see(main, /Pas encore de menus/); assert.equal(await page.getByRole("button", { name: /Générer|Compléter|Changer ce plat/ }).count(), 0);
