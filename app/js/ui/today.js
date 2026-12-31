@@ -6,6 +6,7 @@ import { sessionsOn } from "../sport.js";
 import { marketArt, mealArt, nightArt, sportArt, taskArt } from "./art.js";
 import { bar, card, row } from "./cards.js";
 import { button, empty, h } from "./dom.js";
+import { lateNotice } from "./meals.js";
 import { coursesNotice, dayItems, mealItem, sourceOf, toCard } from "./shared.js";
 import { taskRow } from "./tasks.js";
 
@@ -29,7 +30,7 @@ export function render(root, state, actions) {
   const left = groceryList(week).flatMap(a => a.items).filter(i => !(checked[i.key] >= i.qty - 1e-6)).length;
   const sessions = weekDays(monday).reduce((n, d) => n + sessionsOn(state.sessions, d).length, 0), open = state.tasks.filter(t => !t.done).length;
   const dinner = week.find(m => m.date >= today && m.slot === "soir") ?? week[0], count = (n, one, many) => (n ? `${n} ${n > 1 ? many : one}` : `Aucun${/^(séance|tâche)/.test(one) ? "e" : ""} ${one}`);
-  root.replaceChildren(hero(items, now),
+  root.replaceChildren(hero(items, now), lateNotice(state) || "",
     items.length ? row("journee", "Ta journée", items.map(i => card(toCard(i, now)))) : "",
     h("section", {}, h("div", { className: "head" }, h("h2", {}, "À faire")), due.length ? h("div", { className: "panel" }, due.map(t => taskRow(state, actions, t))) : empty("Aucune tâche pour aujourd'hui.")),
     row("espaces", "Mes espaces", [

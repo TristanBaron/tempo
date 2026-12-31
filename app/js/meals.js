@@ -1,5 +1,5 @@
 import { detect, plain } from "./allergens.js";
-import { isDate, isWeekend, weekDays } from "./dates.js";
+import { addDays, isDate, isWeekend, mondayOf, weekDays } from "./dates.js";
 
 export { plain };
 
@@ -47,6 +47,15 @@ export function readMeals(docs) {
   let invalid = 0;
   for (const d of docs) try { meals.push(validateMeal(d)); } catch { invalid++; }
   return { meals: inherit(meals), invalid };
+}
+
+// Calories d'une journée, CROUS compris du lundi au vendredi.
+export const dayKcal = (meals, date, { kcalCrous = 0 } = {}) => meals.filter(m => m.date === date).reduce((sum, m) => sum + m.kcal, isWeekend(date) ? 0 : kcalCrous);
+
+// Les menus arrivent le vendredi avant midi : au-delà de 14 h, une semaine suivante vide est anormale.
+export function menusLate(date, time, meals) {
+  const monday = mondayOf(date), friday = addDays(monday, 4), next = weekDays(addDays(monday, 7));
+  return (date > friday || (date === friday && time >= "14:00")) && !meals.some(m => next.includes(m.date));
 }
 
 // Du lundi au vendredi, la tolérance au gluten et au lactose est gardée pour le CROUS, dont le menu est inconnu.

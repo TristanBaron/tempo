@@ -4,7 +4,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import * as playwright from "playwright";
 import { parseCourse } from "../app/js/courses.js";
 import { mealId } from "../app/js/meals.js";
-import { settings as numbers, week, meal } from "./fixtures.mjs";
+import { settings as numbers, week, meal, spare } from "./fixtures.mjs";
 import { limited, startServer } from "./harness.mjs";
 
 const NOW = "2027-01-05T07:00:00Z", PASSWORD = "un mot de passe d'essai";
@@ -19,9 +19,9 @@ let failed = 0;
 const queue = [];
 const test = (...args) => queue.push(args);
 // login : false pour arriver sans session. install : horloge pilotée par le test. before : préparation de la page. touch : écran tactile.
-async function run(kind, name, { db: docs = {}, events = [], hash = "", width = 390, login = true, password, install = false, before, courses, touch = false } = {}, fn) {
+async function run(kind, name, { db: docs = {}, events = [], hash = "", now = NOW, width = 390, login = true, password, install = false, before, courses, touch = false } = {}, fn) {
   if (process.argv[2] && !name.includes(process.argv[2])) return;
-  const at = new Date(NOW), server = await startServer({ docs: { ...courseDocs(events), ...docs }, now: () => at, password, courses: courses && { refresh: () => courses(server.db) } });
+  const at = new Date(now), server = await startServer({ docs: { ...courseDocs(events), ...docs }, now: () => at, password, courses: courses && { refresh: () => courses(server.db) } });
   const ctx = await browsers[kind].newContext({ viewport: { width, height: 800 }, hasTouch: touch, serviceWorkers: "block" });
   if (login) await ctx.addCookies([server.cookie]);
   await ctx.route(u => !u.href.startsWith(server.url), r => r.abort());
@@ -618,6 +618,49 @@ test("tâches sur téléphone : la date reste dans son cadre, même agrandie par
   const frame = page.locator("#quick div"), [f, b] = [await box(frame), await box(page.getByRole("button", { name: "Ajouter" }))];
   assert.ok(f.x + f.width <= b.x && f.height >= 44 && Math.abs(f.y - b.y) < 1, JSON.stringify([f, b]));
   assert.notEqual(await frame.evaluate(e => getComputedStyle(e).overflowX), "visible");
+});
+const withSpares = { ...db0, "spares/a": spare("a", { title: "Riz sauté au poulet" }), "spares/b": spare("b", { title: "Curry de pois chiches", kcal: 90 }), "spares/c": spare("c", { slot: "matin", title: "Shake fraise" }) };
+const openSpares = async ({ main, dialog, btn }, dish = /soir2027-01-06/) => { await btn(dish, main).click(); await btn("Changer ce plat", dialog).click(); await see(dialog, /À la place de/); };
+test("changer un plat : choix hors ligne, retrouvé sur le serveur, courses à jour et coches gardées", { hash: "#repas", db: { ...withSpares, "groceries/2027-01-04": { checked: { "riz-g": 1000 } } } }, async t => {
+  const { page, main, dialog, btn, data, ctx, refresh, state } = t; await see(main, "soir2027-01-06"); await ctx.setOffline(true); await openSpares(t);
+  await btn(/Riz sauté au poulet.*20 min.*1.050 kcal/, dialog).waitFor(); assert.equal(await dialog.getByText("Shake fraise").count(), 0);
+  await btn(/Riz sauté/, dialog).click(); await see(dialog, "150 g"); await see(dialog, "Cuire le riz."); await see(main, "soir2027-01-06");
+  await btn("Choisir ce plat", dialog).click(); await dialog.waitFor({ state: "detached" }); await see(main, "Riz sauté au poulet"); assert.equal(await main.getByText("soir2027-01-06").count(), 0);
+  await see(state, "Hors ligne, 1 modification en attente"); await ctx.setOffline(false); await refresh();
+  await until(async () => (await data())["meals/2027-01-06_soir"].title === "Riz sauté au poulet", "plat changé"); const all = await data(); assert.equal(all["spares/a"], undefined); assert.ok(all["spares/b"]);
+  await page.evaluate(() => (location.hash = "courses")); await see(main, /2,35 kg/); await see(main, /déjà 1 kg/);
+});
+test("changer un plat : retour à la recette, puis avertissement sous le minimum de calories", { hash: "#repas", db: withSpares }, async t => {
+  const { main, dialog, btn, data } = t; await openSpares(t); await btn("Retour", dialog).click(); await see(dialog, "Déplacer vers"); await btn("Changer ce plat", dialog).click();
+  await btn(/Curry/, dialog).click(); await see(dialog, /Mercredi 6 janvier passerait à 2.490 kcal, sous ton minimum de 2.500\./);
+  await btn("Voir les autres", dialog).click(); await btn(/Riz sauté/, dialog).click(); assert.equal(await dialog.getByText(/passerait/).count(), 0);
+  await btn("Fermer", dialog).click(); assert.equal((await data())["meals/2027-01-06_soir"].title, "soir2027-01-06");
+});
+test("changer un plat en double : les deux repas, annoncés avant", { hash: "#repas", db: { ...withSpares, "meals/2027-01-08_soir": meal("2027-01-08", "soir", { batchOf: "2027-01-06_soir", ingredients: [] }) } }, async t => {
+  const { dialog, btn, data } = t; await openSpares(t, /soir2027-01-08/); await btn(/Riz sauté/, dialog).click(); await see(dialog, /Le repas du mercredi 6 janvier change aussi/); await see(dialog, "300 g");
+  await btn("Choisir ce plat", dialog).click(); await until(async () => (await data())["meals/2027-01-08_soir"].title === "Riz sauté au poulet", "reste changé"); assert.equal((await data())["meals/2027-01-06_soir"].ingredients[0].qty, 300);
+});
+test("changer un plat : aucun remplaçant, ou repas passé", { hash: "#repas", db: db0 }, async t => {
+  const { main, dialog, btn } = t; await openSpares(t); await see(dialog, "Pas de plat de remplacement pour ce repas."); await btn("Retour", dialog).click(); await btn("Fermer", dialog).click();
+  await btn(/soir2027-01-04/, main).click(); await see(dialog, "Ingrédients"); assert.equal(await btn("Changer ce plat", dialog).count(), 0);
+});
+test("plat changé ailleurs pendant le choix : la version de l'autre appareil est gardée", { hash: "#repas", db: withSpares }, async t => {
+  const { page, main, dialog, btn, data, other } = t; await openSpares(t); await btn(/Riz sauté/, dialog).click(); await other("meals/2027-01-06_soir", meal("2027-01-06", "soir", { title: "Plat du PC" })); await see(main, "Plat du PC");
+  await btn("Choisir ce plat", dialog).click(); await told(page, /changé sur un autre appareil/); assert.equal((await data())["meals/2027-01-06_soir"].title, "Plat du PC"); assert.ok((await data())["spares/a"]);
+});
+test("remplaçant déjà utilisé ailleurs", { hash: "#repas", db: withSpares }, async t => {
+  const { page, main, dialog, btn, data, server, refresh } = t; await openSpares(t); await btn(/Riz sauté/, dialog).click();
+  server.db.write([{ type: "remove", path: "spares/a" }, { type: "patch", path: "meals/2027-01-07_soir", data: { title: "Plat du PC" } }]); await refresh(); await see(main, "Plat du PC");
+  await btn("Choisir ce plat", dialog).click(); await told(page, /déjà servi/); assert.equal((await data())["meals/2027-01-06_soir"].title, "soir2027-01-06");
+});
+const LATE = /Les menus de la semaine prochaine ne sont pas arrivés\. Relance la tâche depuis Claude\./;
+for (const hash of ["", "#repas"]) test(`menus en retard signalés, écran ${hash || "accueil"}`, { hash, db: db0, now: "2027-01-08T14:00:00Z" }, async ({ main, other }) => {
+  await see(main, LATE); await other("meals/2027-01-11_soir", meal("2027-01-11", "soir")); await until(async () => (await main.getByText(LATE).count()) === 0, "alerte retirée");
+});
+test("menus en retard : pas d'alerte sans critères ni avant l'heure", { db: weekDocs(), now: "2027-01-08T14:00:00Z" }, async ({ main, data }) => { await data(); await see(main, "Ta journée"); assert.equal(await main.getByText(LATE).count(), 0); });
+test("menus en retard : pas d'alerte tant que le serveur n'a pas répondu", { db: db0, now: "2027-01-08T14:00:00Z" }, async ({ page, main, ctx, state }) => {
+  await see(main, LATE); await page.clock.setFixedTime(new Date("2027-01-09T09:00:00Z")); await ctx.setOffline(true); await page.evaluate(() => { location.hash = "taches"; }); await page.evaluate(() => { location.hash = ""; });
+  await see(main, "Ta journée"); assert.equal(await main.getByText(LATE).count(), 0);
 });
 test("aucune trace de la génération dans l'app", { hash: "#repas", db: { "settings/meals": settings } }, async ({ page, main }) => {
   await see(main, /Pas encore de menus/); assert.equal(await page.getByRole("button", { name: /Générer|Compléter|Changer ce plat/ }).count(), 0);

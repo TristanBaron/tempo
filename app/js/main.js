@@ -1,7 +1,8 @@
-import { addDays, capital, daysBetween, formatDay, mondayOf, todayParis } from "./dates.js";
-import { mealId, readMeals, swapItems } from "./meals.js";
+import { addDays, capital, daysBetween, formatDay, mondayOf, parisParts, todayParis } from "./dates.js";
+import { mealId, menusLate, readMeals, swapItems } from "./meals.js";
 import { memoryLocal, openLocal } from "./local.js";
 import { post } from "./net.js";
+import { useSpare } from "./spares.js";
 import { httpSend, openStore } from "./store.js";
 import { button, checkDate, closeDialog, empty, toast } from "./ui/dom.js";
 import { icon } from "./ui/icons.js";
@@ -19,6 +20,7 @@ const $ = id => document.getElementById(id);
 const screens = { aujourdhui: today, semaine: week, repas: meals, courses: meals, sport, taches: tasks, reglages: settings };
 const weekly = ["semaine", "repas", "courses", "sport"];
 const HISTORY = 28; // jours de menus gardés sous la main
+const FRESH = 10 * 60e3; // Des menus sont en retard seulement si le serveur vient de répondre.
 
 const weekdayNow = () => daysBetween(mondayOf(todayParis()), todayParis());
 // La vue du calendrier est un choix propre à chaque appareil.
@@ -31,7 +33,7 @@ function savedView() {
 const state = {
   view: savedView(), weekday: weekdayNow(),
   today: todayParis(), monday: mondayOf(todayParis()), tab: "aujourdhui",
-  tasks: [], workouts: [], sessions: [], docs: [], meals: [], invalidMeals: 0, settings: null, weights: [], groceries: [], courseDocs: [], courseStatus: null,
+  tasks: [], workouts: [], sessions: [], docs: [], meals: [], invalidMeals: 0, spares: [], late: false, settings: null, weights: [], groceries: [], courseDocs: [], courseStatus: null,
   offline: true, // faux si le navigateur refuse de garder les données
 };
 let store, shownTab, tried = false;
@@ -48,10 +50,16 @@ function renderStatus() {
   line.replaceChildren(...(status?.state === "login" && tried ? [button(ask, () => openLogin(signedIn)), rest ?? ""] : [text]));
 }
 
+function menusAreLate() {
+  const last = store?.status().lastSync, now = new Date();
+  return !!state.settings && !!last && now - last < FRESH && menusLate(state.today, parisParts(now).time, state.docs);
+}
+
 const look = el => el.innerHTML.replace(/\b[cg]\d+\b/g, ""); // les dessins sont renumérotés à chaque affichage (art.js)
 // idle : rien n'a été reçu ni touché, seule l'heure a pu changer.
 function render({ idle } = {}) {
   const { tab, monday } = state, root = $("screen");
+  state.late = menusAreLate();
   $("title").textContent = tab === "aujourdhui" ? capital(formatDay(state.today)) : tab === "taches" ? "Tâches" : tab === "reglages" ? "Réglages"
     : `${formatDay(monday, { day: "numeric", month: monday.slice(0, 7) === addDays(monday, 6).slice(0, 7) ? undefined : "short" })} au ${formatDay(addDays(monday, 6), { day: "numeric", month: "long" })}`;
   document.body.classList.toggle("weekly", weekly.includes(tab));
@@ -94,6 +102,13 @@ const actions = {
       items = swapItems(state.meals, mealId(meal), to);
     } catch (e) { toast(e.message); return false; }
     return actions.save(s => s.batch(items)); // tout est enregistré, ou rien
+  },
+  // Pose un remplaçant. items : ce qui a été montré avant de confirmer ; rien n'est écrit si la situation a changé depuis.
+  async replace(meal, { id }, items) {
+    const spare = state.spares.find(s => s.id === id);
+    if (!spare) return toast("Ce plat de remplacement a déjà servi sur un autre appareil. Choisis-en un autre."), false;
+    if (!same(meal, current(mealId(meal))) || !same(items, useSpare(meal, spare, state.meals, state.today))) return toast("Ce plat a changé sur un autre appareil. Rouvre-le pour le changer."), false;
+    return actions.save(s => s.batch(items));
   },
   // Change la vue du calendrier ou le jour choisi (0 = lundi).
   show({ view = state.view, weekday = state.weekday }) {
@@ -141,7 +156,7 @@ const follow = (name, set, options) => store.watch(name, list => { set(list); la
 
 // L'état change à chaque synchronisation : ne redessiner que sa ligne, pour ne pas retirer un bouton sous le doigt.
 function showStatus() {
-  if (unknown()) later(); else renderStatus();
+  if (unknown() || state.late !== menusAreLate()) later(); else renderStatus();
 }
 
 async function sync() {
@@ -227,7 +242,7 @@ store = await openStore(local, {
   onStatus: showStatus,
   onRefused: () => toast("Modification refusée par le serveur, j'ai remis la version précédente."),
 });
-for (const name of ["tasks", "workouts", "sessions", "weights", "groceries"]) follow(name, list => (state[name] = list));
+for (const name of ["tasks", "workouts", "sessions", "weights", "groceries", "spares"]) follow(name, list => (state[name] = list));
 follow("settings", list => (state.settings = list.find(d => d.id === "meals") ?? null));
 follow("courses", list => (state.courseDocs = list));
 follow("status", list => (state.courseStatus = list.find(d => d.id === "courses") ?? null));
