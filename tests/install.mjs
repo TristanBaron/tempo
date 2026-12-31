@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as playwright from "playwright";
 import { loadFiles } from "../server/static.js";
-import { site, startServer } from "./harness.mjs";
+import { limited, site, startServer } from "./harness.mjs";
 
 // La même app avec une page modifiée.
 const dir = mkdtempSync(join(tmpdir(), "tempo-"));
@@ -16,7 +16,7 @@ const next = loadFiles(dir);
 
 const until = async (fn, what) => { for (let i = 0; i < 100; i++) { if (await fn()) return; await new Promise(r => setTimeout(r, 50)); } throw new Error("Attendu : " + what); };
 
-async function run(kind) {
+async function run(kind, at) {
   const server = await startServer({ docs: { "tasks/a": { title: "Dossier", due: null, done: false, createdAt: 1 } } });
   const browser = await playwright[kind].launch();
   try {
@@ -31,6 +31,7 @@ async function run(kind) {
     const caches = page => page.evaluate(async () => { const out = {}; for (const k of await window.caches.keys()) out[k] = (await (await window.caches.open(k)).keys()).map(r => new URL(r.url).pathname); return out; });
 
     // Une visite, puis plus de serveur.
+    at("Une visite, puis plus de serveur");
     let page = await open("#taches"); await page.getByText("Dossier").waitFor();
     await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
     server.stop(true);
@@ -42,6 +43,7 @@ async function run(kind) {
     page = await open("#taches"); await page.getByText("Sans réseau").waitFor(); await page.getByText("Hors ligne, 1 modification en attente").waitFor();
 
     // Retour du serveur : la tâche part.
+    at("Retour du serveur");
     server.stop(false); await page.evaluate(() => dispatchEvent(new Event("online"))); await page.getByText("À jour,").waitFor();
     assert.deepEqual(server.db.list("tasks").map(t => t.title).sort(), ["Dossier", "Sans réseau"]);
     const [name, ...others] = Object.keys(await caches(page)); assert.deepEqual([name, others], ["tempo-" + site.version, []]);
@@ -50,10 +52,12 @@ async function run(kind) {
     const update = p => p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); await r.update().catch(() => {}); });
     const waiting = p => p.evaluate(async () => !!(await navigator.serviceWorker.getRegistration()).waiting);
     // Serveur en cours de mise à jour, fichiers de deux versions : rien n'est installé.
+    at("Serveur en cours de mise à jour, fichiers de deux versions");
     server.use({ ...site, files: new Map([...site.files, ["/sw.js", next.files.get("/sw.js")]]) });
     await update(page); await page.waitForTimeout(600); assert.equal(await waiting(page), false);
 
     // Mise à jour complète : prête en arrière-plan, sans toucher à la page ouverte.
+    at("Mise à jour complète");
     server.use(next); await page.getByLabel("Nouvelle tâche").fill("En cours de saisie"); await update(page);
     await until(() => waiting(page), "nouvelle version prête"); await page.waitForTimeout(200);
     assert.equal(await version(page), "1"); assert.equal(await page.getByLabel("Nouvelle tâche").inputValue(), "En cours de saisie");
@@ -66,4 +70,4 @@ async function run(kind) {
     console.log(`App installée (${kind}) : tout passe`);
   } finally { await browser.close(); server.close(); }
 }
-try { await Promise.all((process.env.BROWSERS ?? "chromium").split(",").map(run)); } finally { rmSync(dir, { recursive: true }); }
+try { await Promise.all((process.env.BROWSERS ?? "chromium").split(",").map(kind => limited(kind, at => run(kind, at)))); } finally { rmSync(dir, { recursive: true }); }

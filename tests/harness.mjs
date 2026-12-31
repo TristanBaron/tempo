@@ -10,6 +10,13 @@ import { loadFiles } from "../server/static.js";
 
 export const site = loadFiles(fileURLToPath(new URL("../app", import.meta.url)));
 
+// Un navigateur qui ne répond plus fait échouer le test, avec sa dernière étape, au lieu de tout bloquer.
+export async function limited(name, work, ms = 60e3) {
+  let step = "démarrage", timer;
+  const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error(`Bloqué (${name}) : ${step}`)), ms); });
+  try { return await Promise.race([work(text => { step = text; }), late]); } finally { clearTimeout(timer); }
+}
+
 // password : seulement pour les tests de connexion, son calcul est lent.
 export async function startServer({ docs = {}, now = () => new Date(), password, courses } = {}) {
   const db = openDb(":memory:"), token = randomBytes(32).toString("base64url");

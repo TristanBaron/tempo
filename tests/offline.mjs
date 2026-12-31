@@ -8,10 +8,11 @@ import { createApp } from "../server/app.js";
 import { setPassword } from "../server/auth.js";
 import { openDb } from "../server/db.js";
 import { loadFiles } from "../server/static.js";
+import { limited } from "./harness.mjs";
 
 const PASSWORD = "un mot de passe d'essai", site = loadFiles(fileURLToPath(new URL("../app", import.meta.url)));
 
-async function run(kind) {
+async function run(kind, at) {
   const db = openDb(":memory:"); await setPassword(db, PASSWORD);
   let app; const server = http.createServer((q, r) => app(q, r)).listen(0); await once(server, "listening");
   const url = `http://localhost:${server.address().port}`;
@@ -32,21 +33,25 @@ async function run(kind) {
     };
     const titles = p => p.evaluate(() => window.titles()), sync = p => p.evaluate(() => store.sync().then(s => [s.state, s.pending]));
     const soon = async (p, wanted) => { for (let i = 0; ; i++) { try { return assert.deepEqual(await titles(p), wanted); } catch (e) { if (i > 40) throw e; await p.waitForTimeout(50); } } };
+    at("deux onglets et connexion");
     const a = await open(), b = await open();
     assert.deepEqual(await sync(a), ["login", 0]);
     assert.equal(await a.evaluate(p => fetch("/api/login", { method: "POST", body: JSON.stringify({ password: p }) }).then(r => r.status), PASSWORD), 204);
     assert.deepEqual(await sync(a), ["ok", 0]);
 
+    at("deux onglets hors ligne");
     await context.setOffline(true);
     await a.evaluate(() => store.create("tasks", { title: "A" })); await b.evaluate(() => store.create("tasks", { title: "B" }));
     for (const p of [a, b]) await soon(p, ["A", "B"]);
     assert.deepEqual(await sync(a), ["offline", 2]);
     await context.setOffline(false);
+    at("deux onglets synchronisés ensemble");
     await Promise.all([sync(a), sync(b)]);
     for (const p of [a, b]) { await soon(p, ["A", "B"]); assert.deepEqual(await sync(p), ["ok", 0]); }
     assert.deepEqual(db.list("tasks").map(t => t.title).sort(), ["A", "B"]);
 
     // Page fermée juste après une modification : elle est retrouvée à la réouverture.
+    at("Page fermée juste après une modification");
     await context.setOffline(true);
     await a.evaluate(() => store.create("tasks", { title: "C" })); await a.close();
     await context.setOffline(false);
@@ -56,6 +61,7 @@ async function run(kind) {
     assert.equal(db.list("tasks").length, 3);
 
     // Connexion à IndexedDB coupée par le navigateur : rouverte sans perte.
+    at("Connexion à IndexedDB coupée par le navigateur");
     await c.evaluate(async () => {
       const real = IDBDatabase.prototype.transaction; let broken = true;
       IDBDatabase.prototype.transaction = function (...args) { if (broken) { broken = false; this.close(); } return real.apply(this, args); };
@@ -65,12 +71,14 @@ async function run(kind) {
     assert.equal(db.list("tasks").length, 4);
 
     // Tout effacer vide aussi l'autre onglet.
+    at("Tout effacer vide aussi l'autre onglet");
     await c.evaluate(() => store.clear());
     for (const p of [b, c]) await soon(p, []);
     assert.equal(await b.evaluate(() => store.status().state), "login");
     assert.deepEqual(await titles(await open()), []);
 
     // Le stockage seul, connexion coupée à différents moments. live : connexions restées ouvertes.
+    at("Le stockage seul, connexion coupée à différents moments");
     const d = await open();
     await d.evaluate(async () => {
       const { open } = IDBFactory.prototype, { close } = IDBDatabase.prototype; window.live = new Set();
@@ -80,6 +88,7 @@ async function run(kind) {
       window.saved = async () => { const { docs, ops, meta } = await local.load(); return [[...docs.keys()].join(), ops.map(o => o.id).join(), meta.since]; };
     });
     // Deux opérations proches, coupées avant de commencer, ensemble, puis l'une après l'autre : une seule connexion reste ouverte, rien n'est perdu.
+    at("Deux opérations proches, coupées avant de commencer, ensemble, puis l'une après l'autre");
     assert.deepEqual(await d.evaluate(async () => {
       const { transaction } = IDBDatabase.prototype, add = id => local.addOp({ id }), left = []; let fail = [], late;
       IDBDatabase.prototype.transaction = function (...args) { const tx = transaction.apply(this, args); fail.shift()?.(tx); return tx; };
@@ -92,6 +101,7 @@ async function run(kind) {
       return [left, await saved()];
     }), [[1, 1, 1], ["", "a,b,c,d,e,f", undefined]]);
     // Copie remplacée, mais interrompue au milieu aux deux essais : l'ancienne reste entière, la file aussi.
+    at("Copie remplacée, mais interrompue au milieu aux deux essais");
     assert.deepEqual(await d.evaluate(async () => {
       const { put } = IDBObjectStore.prototype, docs = (...paths) => paths.map(path => ({ path, data: {} })); let n = 0;
       await local.commit({ docs: docs("tasks/1", "tasks/2"), doneIds: ["a"], meta: { since: 1 } });
@@ -100,6 +110,7 @@ async function run(kind) {
       IDBObjectStore.prototype.put = put; return [error, n, await saved()];
     }), ["InvalidStateError", 4, ["tasks/1,tasks/2", "b,c,d,e,f", 1]]);
     // Réouverture qui répond après le délai : signalée, refermée au lieu de rester ouverte, et l'enregistrement suivant passe.
+    at("Réouverture qui répond après le délai");
     assert.deepEqual(await d.evaluate(async () => {
       const { open } = IDBFactory.prototype, { setTimeout } = window; let answer; const opened = new Promise(ok => { answer = ok; });
       window.setTimeout = (f, ms) => setTimeout(f, ms / 50);
@@ -111,4 +122,4 @@ async function run(kind) {
     console.log(`Hors ligne (${kind}) : tout passe`);
   } finally { await browser.close(); server.closeAllConnections(); server.close(); db.close(); }
 }
-await Promise.all((process.env.BROWSERS ?? "chromium").split(",").map(run));
+await Promise.all((process.env.BROWSERS ?? "chromium").split(",").map(kind => limited(kind, at => run(kind, at))));

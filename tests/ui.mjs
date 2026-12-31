@@ -5,7 +5,7 @@ import * as playwright from "playwright";
 import { parseCourse } from "../app/js/courses.js";
 import { mealId } from "../app/js/meals.js";
 import { settings as numbers, week, meal } from "./fixtures.mjs";
-import { startServer } from "./harness.mjs";
+import { limited, startServer } from "./harness.mjs";
 
 const NOW = "2027-01-05T07:00:00Z", PASSWORD = "un mot de passe d'essai";
 const settings = { ...numbers, criteria: "Critères de test", proteinTarget: 100, minutesWeekday: 25, minutesWeekend: 40, budgetMin: 40, budgetMax: 70, equipment: ["four"] };
@@ -42,10 +42,10 @@ async function run(kind, name, { db: docs = {}, events = [], hash = "", width = 
     const refresh = (p = page) => p.evaluate(() => dispatchEvent(new Event("online")));
     // Écriture faite par un autre appareil.
     const other = async (path, doc) => { server.db.write([{ type: "put", path, data: doc }]); await refresh(); };
-    await fn({ page, main, dialog, btn, data, state, other, refresh, open, ctx, server, kind });
+    await limited(kind, () => fn({ page, main, dialog, btn, data, state, other, refresh, open, ctx, server, kind }));
     assert.deepEqual(errors, []); console.log("ok  ", kind, name);
   } catch (e) { failed++; console.log("FAIL", kind, name, "\n    ", String(e.message).split("\n").slice(0, 6).join("\n     ")); }
-  await ctx.close(); server.close();
+  await limited(kind, () => ctx.close()); server.close();
 }
 const see = (loc, text) => loc.getByText(text).first().waitFor();
 // Visible pour de vrai : rien ne recouvre le message.
