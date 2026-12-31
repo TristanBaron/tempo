@@ -28,6 +28,17 @@ test("journées entières : fin juste, même au changement d'heure", () => {
   const days = (start, more) => { const [e] = parseIcs(ics(`BEGIN:VEVENT\r\nUID:j\r\nDTSTART;VALUE=DATE:${start}\r\n${more}END:VEVENT\r\n`)); return at(e.end); };
   assert.deepEqual([days("20271031", ""), days("20270327", "DURATION:P3D\r\n"), days("20270105", "DTEND;VALUE=DATE:20270109\r\n")], ["2027-10-31T23:00:00.000Z", "2027-03-29T22:00:00.000Z", "2027-01-08T23:00:00.000Z"]);
 });
+test("fins de ligne Windows, Unix, simple retour chariot ou retour chariot doublé : même lecture", () => {
+  const text = ics(vevent("a", ":20270104T081500Z", ":20270104T104500Z", "SUMMARY:TD - Program\r\n mation C\r\nDESCRIPTION:G01\\nMARTIN Claire\r\nLOCATION:A101"), A), expected = parseIcs(text);
+  assert.deepEqual(expected.map(e => [e.uid, e.title, e.location]), [["a", "TD - Programmation C", "A101"], ["a#2", "TD - C", "Salle A101"]]);
+  for (const end of ["\n", "\r", "\r\r\n"]) assert.deepEqual(parseIcs(text.replaceAll("\r\n", end)), expected);
+});
+test("date impossible refusée, au début comme à la fin ; 29 février et minuit écrit 24 h acceptés", () => {
+  const read = (start, end = start) => parseIcs(ics(vevent("a", start, end)))[0];
+  for (const bad of ["20271301", "20270001", "20270231", "20270229", "20270431", "20270100", "20270104T250000Z", "20270104T240100Z", "20270104T086000", "20270231T080000"])
+    for (const pair of [[":" + bad], [":20270104T070000Z", ":" + bad]]) assert.throws(() => read(...pair), { message: "Calendrier illisible : date inconnue." }, bad);
+  assert.deepEqual([at(read(";VALUE=DATE:20280229").start), at(read(":20270104T220000Z", ":20270104T240000Z").end)], ["2028-02-28T23:00:00.000Z", "2027-01-05T00:00:00.000Z"]);
+});
 test("identifiant répété : deux cours distincts", () => assert.deepEqual(parseIcs(ics(A, A)).map(e => e.uid), ["a", "a#2"]));
 test("rappel imbriqué ignoré, cours annulé retiré", () => {
   const alarm = "SUMMARY:CM - Réseaux\r\nDESCRIPTION:Vraie\r\nBEGIN:VALARM\r\nDESCRIPTION:Rappel\r\nRRULE:FREQ=DAILY\r\nEND:VALARM\r\nLOCATION:B1";

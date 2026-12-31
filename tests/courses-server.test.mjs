@@ -30,7 +30,7 @@ test("cours rangés par semaine, au format de l'app", async t => {
 });
 test("lecture impossible : cours gardés, erreur claire, heure de la dernière réussite", async t => {
   const w = world(t, START); await w.courses.read(); const before = w.weeks();
-  for (const [feed, message] of [[Object.assign(new Error("privé " + LINK)), "Lecture du calendrier impossible."], ["<html>", "Le lien n'a pas renvoyé un calendrier complet."], [START.slice(0, -40), "Le lien n'a pas renvoyé un calendrier complet."]]) {
+  for (const [feed, message] of [[Object.assign(new Error("privé " + LINK)), "Lecture du calendrier impossible."], ["<html>", "Le lien n'a pas renvoyé un calendrier complet."], [START.slice(0, -40), "Le lien n'a pas renvoyé un calendrier complet."], [ics(course("faux", "20270231")), "Calendrier illisible : date inconnue."]]) {
     w.at += 15 * MINUTE; w.feed = feed; await w.courses.read();
     assert.deepEqual(w.weeks(), before); assert.deepEqual(w.status(), { readAt: "2027-01-06T07:00:00.000Z", error: message });
   }

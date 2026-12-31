@@ -1,5 +1,5 @@
 // Lecture d'un calendrier iCal. Au moindre doute, une erreur : mieux vaut garder les anciens cours qu'en perdre.
-import { addDays, parisParts } from "../app/js/dates.js";
+import { addDays, isDate, parisParts } from "../app/js/dates.js";
 
 const MINUTE = 6e4, HOUR = 60 * MINUTE;
 const PROPERTY = /^([A-Z][A-Z0-9-]*)((?:;(?:"[^"]*"|[^":])*)?):(.*)$/;
@@ -9,7 +9,7 @@ export function parseIcs(text) {
   if (!body.startsWith("BEGIN:VCALENDAR") || !body.endsWith("END:VCALENDAR")) throw new Error("Le lien n'a pas renvoyé un calendrier complet.");
   const events = [];
   let current = null, nested = null; // nested : bloc contenu dans un cours, comme un rappel
-  for (const line of body.replace(/\r?\n[ \t]/g, "").split(/\r?\n/)) {
+  for (const line of body.replace(/\r+\n?/g, "\n").replace(/\n[ \t]/g, "").split("\n")) {
     if (nested) { if (line === "END:" + nested) nested = null; }
     else if (line === "BEGIN:VEVENT") current = {};
     else if (line === "END:VEVENT" && current) { if (current.STATUS !== "CANCELLED") events.push(toEvent(current)); current = null; }
@@ -73,10 +73,10 @@ function offset(format, at) {
   return Date.UTC(y, mo - 1, d, h, mi, s) - at;
 }
 
-// Sans Z final ni autre fuseau, l'heure est celle de Paris.
+// Sans Z final ni autre fuseau, l'heure est celle de Paris. 24 h 00 est minuit, à la fin du jour.
 function parseTime(value, zone) {
-  const m = value.match(/^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)\d\d(Z?))?$/);
-  if (!m) throw new Error("Calendrier illisible : date inconnue.");
+  const m = value.match(/^(\d{4})(\d\d)(\d\d)(?:T([01]\d|2[0-3]|24(?=0000))([0-5]\d)\d\d(Z?))?$/);
+  if (!m || !isDate(m.slice(1, 4).join("-"))) throw new Error("Calendrier illisible : date inconnue.");
   const [y, mo, d, h, mi] = m.slice(1, 6).map(x => Number(x ?? 0)), asUtc = Date.UTC(y, mo - 1, d, h, mi);
   if (m[6]) return asUtc;
   if (zone && m[4]) return asUtc - offset(zone, asUtc - offset(zone, asUtc));
