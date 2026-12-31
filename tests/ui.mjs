@@ -413,6 +413,20 @@ test("reconnexion remise à plus tard", { hash: "#taches", db: { "tasks/a": task
   await see(main, "Dossier"); server.db.sessions.endAll(); await refresh(); await state.getByRole("button", { name: "Reconnecte-toi" }).click();
   await dialog.getByLabel("Mot de passe").fill("début"); await btn("Plus tard", dialog).click(); await dialog.waitFor({ state: "detached" }); await see(main, "Dossier");
 });
+test("retour arrière : ferme la fenêtre, puis change d'écran", { db: { ...slow, "tasks/a": task("Dossier") } }, async ({ page, main, dialog, btn }) => {
+  const title = page.locator("h1"), go = hash => page.evaluate(h => (location.hash = h), hash);
+  await go("reglages"); await btn("Noter mon poids", main).click(); await page.goBack(); await dialog.waitFor({ state: "detached" }); assert.equal(await title.innerText(), "Réglages");
+  await page.goBack(); await see(title, "Mardi 5 janvier");
+  // Une fenêtre déjà fermée ne compte pas comme une étape.
+  await go("reglages"); for (let i = 0; i < 2; i++) { await btn("Noter mon poids", main).click(); await btn("Annuler", dialog).click(); await dialog.waitFor({ state: "detached" }); }
+  await go("taches"); await btn(/Modifier « Dossier »/, main).click(); await page.goBack(); await dialog.waitFor({ state: "detached" }); assert.equal(await title.innerText(), "Tâches");
+  await page.goBack(); await see(title, "Réglages"); await page.goBack(); await see(title, "Mardi 5 janvier");
+});
+test("retour arrière après un rechargement : une seule étape par écran", { hash: "#reglages", db: slow }, async ({ page, main, dialog, btn }) => {
+  const title = page.locator("h1"); await page.evaluate(() => (location.hash = "taches")); await see(title, "Tâches"); await page.evaluate(() => (location.hash = "reglages")); await see(title, "Réglages");
+  await btn("Noter mon poids", main).click(); await page.reload(); await btn("Noter mon poids", main).click(); await btn("Annuler", dialog).click(); await dialog.waitFor({ state: "detached" });
+  await page.goBack(); await see(title, "Tâches");
+});
 test("aucune trace de la génération dans l'app", { hash: "#repas", db: { "settings/meals": settings } }, async ({ page, main }) => {
   await see(main, /Pas encore de menus/); assert.equal(await page.getByRole("button", { name: /Générer|Compléter|Changer ce plat/ }).count(), 0);
 });

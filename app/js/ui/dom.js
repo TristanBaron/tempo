@@ -24,10 +24,23 @@ export function openDialog(...content) {
   // Une fenêtre recouvre toute la page : les messages s'affichent dedans, juste au-dessus des boutons.
   const actions = [...dialog.querySelectorAll(".actions")].at(-1);
   if (actions) actions.before(note); else dialog.append(note);
-  if (!dialog.open) dialog.showModal();
+  if (!dialog.open) {
+    dialog.showModal();
+    if (!where().step) history.pushState({ step: true }, "");
+    here = where();
+  }
   dialog.scrollTop = 0; typed = false;
   return (shown = {});
 }
+// Le retour du téléphone ferme la fenêtre avant de changer d'écran : l'ouvrir ajoute une étape à l'historique.
+// Fermée autrement, cette étape reste : la fenêtre suivante la reprend, et un retour passe par-dessus.
+const where = () => ({ step: !!history.state?.step, hash: location.hash });
+let here = where();
+addEventListener("popstate", () => {
+  const from = here;
+  here = where();
+  if (dialog.open) closeDialog(); else if (from.step && !here.step && from.hash === here.hash) history.back();
+});
 // Toucher à côté ferme la fenêtre, sauf si une saisie a commencé. Son bord et ses marges ne comptent pas comme dehors.
 let typed, pressed;
 const outside = e => { const r = dialog.getBoundingClientRect(); return e.target === dialog && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
