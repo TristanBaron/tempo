@@ -16,7 +16,7 @@ function hero(items, now) {
   const done = progress(item, now);
   return h("section", { className: "hero" }, item.art(), h("div", {},
     h("p", { className: "when" }, timing(item, now)), h("h2", {}, item.title), h("p", {}, [item.label, item.sub].filter(Boolean).join(" · ")), done > 0 && bar(done),
-    h("div", { className: "actions" }, item.open && button({ sport: "Voir la séance", cours: "Voir le cours", repas: "Voir la recette" }[item.kind], item.open, { className: "primary" }), button("Ma semaine", () => (location.hash = "semaine")))));
+    h("div", { className: "actions" }, item.open && button({ sport: "Voir la séance", cours: "Voir le cours", repas: "Voir la recette", tache: "Voir le créneau" }[item.kind], item.open, { className: "primary" }), button("Ma semaine", () => (location.hash = "semaine")))));
 }
 
 const tile = (hash, title, sub, art) => h("a", { className: "card tile", href: "#" + hash }, h("span", { className: "pic" }, art, h("b", {}, title)), h("span", { className: "sub" }, sub));

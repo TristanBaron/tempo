@@ -29,6 +29,7 @@ Tempo est un projet personnel en cours de développement. L'app se connecte à s
 - [x] Lecture de l'emploi du temps depuis un lien iCal
 - [x] Réception de menus préparés par une tâche planifiée
 - [x] Plats de remplacement, proposés pour changer un repas
+- [x] Tâches liées à un cours, et placées dans les moments libres de la semaine
 - [x] Sauvegardes et restauration
 
 Les menus restent vides tant que la [tâche planifiée](docs/installation.md#menus-de-la-semaine) n'est pas réglée.

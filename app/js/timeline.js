@@ -1,6 +1,8 @@
 // Calculs du calendrier vertical. Les heures sont des chaînes "HH:MM".
+import { isWeekend } from "./dates.js";
+
 export const minutesOf = t => { const [h, m] = t.split(":"); return h * 60 + +m; };
-const clock = n => `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
+export const clock = n => `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
 const timed = items => items.filter(i => i.time && i.end).sort((a, b) => a.time.localeCompare(b.time));
 const SHORTEST = 30; // en dessous, un bloc ne serait plus lisible
 
@@ -37,6 +39,8 @@ export function freeSlots(items) {
 }
 
 export const MEAL_MINUTES = { matin: 30, midi: 45, collation: 30, soir: 45 };
+// Heure habituelle d'un repas.
+export const mealTime = (slot, date) => ({ matin: isWeekend(date) ? "09:30" : "07:30", midi: "12:30", collation: "16:30", soir: "19:30" })[slot];
 const WINDOWS = { matin: [390, 630], midi: [690, 870], collation: [915, 1140], soir: [1110, 1320] };
 // Heure libre la plus proche de l'heure habituelle ; sans place, l'heure habituelle.
 export function mealSlot(slot, usual, busy) {

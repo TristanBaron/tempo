@@ -2,9 +2,10 @@ import { addDays, capital, daysBetween, formatDay, mondayOf, parisParts, todayPa
 import { mealId, menusLate, readMeals, swapItems } from "./meals.js";
 import { memoryLocal, openLocal } from "./local.js";
 import { post } from "./net.js";
+import { arrange } from "./planner.js";
 import { useSpare } from "./spares.js";
 import { httpSend, openStore } from "./store.js";
-import { button, checkDate, closeDialog, empty, toast } from "./ui/dom.js";
+import { button, checkDate, closeDialog, empty, h, toast } from "./ui/dom.js";
 import { icon } from "./ui/icons.js";
 import { remember } from "./ui/keep.js";
 import { endSession, loginScreen, openLogin } from "./ui/login.js";
@@ -30,11 +31,17 @@ function savedView() {
   return innerWidth >= 1000 ? "tout" : "jour";
 }
 
+const SORT_KEY = "tempo-tri";
+function savedSort() {
+  try { return localStorage.getItem(SORT_KEY) === "cours" ? "cours" : "date"; } catch { return "date"; }
+}
+
 const state = {
-  view: savedView(), weekday: weekdayNow(),
+  view: savedView(), sort: savedSort(), weekday: weekdayNow(),
   today: todayParis(), monday: mondayOf(todayParis()), tab: "aujourdhui",
   tasks: [], workouts: [], sessions: [], docs: [], meals: [], invalidMeals: 0, spares: [], late: false, settings: null, weights: [], groceries: [], courseDocs: [], courseStatus: null,
   offline: true, // faux si le navigateur refuse de garder les données
+  planContext: () => ({ courseDocs: state.courseDocs, sessions: state.sessions, today: todayParis(), time: parisParts(new Date()).time }),
 };
 let store, shownTab, tried = false;
 
@@ -55,6 +62,15 @@ function menusAreLate() {
   return !!state.settings && !!last && now - last < FRESH && menusLate(state.today, parisParts(now).time, state.docs);
 }
 
+// Liste de choix refaite seulement si elle change : le choix en cours est gardé.
+function fill(select, options) {
+  const chosen = select.value;
+  if ([...select.options].map(o => o.text).join("\n") === options.map(([, text]) => text).join("\n")) return;
+  select.replaceChildren(...options.map(([value, text]) => h("option", { value }, text)));
+  if (options.some(([value]) => value === chosen)) select.value = chosen;
+}
+fill($("quick-minutes"), tasks.minuteOptions(null, "Durée"));
+
 const look = el => el.innerHTML.replace(/\b[cg]\d+\b/g, ""); // les dessins sont renumérotés à chaque affichage (art.js)
 // idle : rien n'a été reçu ni touché, seule l'heure a pu changer.
 function render({ idle } = {}) {
@@ -66,6 +82,7 @@ function render({ idle } = {}) {
   $("weeknav").hidden = !weekly.includes(tab);
   $("prev").disabled = monday <= addDays(mondayOf(state.today), -HISTORY);
   $("quick").hidden = tab !== "taches" || unknown();
+  fill($("quick-course"), tasks.courseOptions(state, null, "Cours"));
   const login = unknown() && tried && store.status().state === "login";
   document.body.classList.toggle("signed-out", login);
   renderStatus();
@@ -116,6 +133,11 @@ const actions = {
     try { localStorage.setItem(VIEW_KEY, view); } catch { /* la vue vaut pour cette visite */ }
     render();
   },
+  sort(sort) {
+    state.sort = sort;
+    try { localStorage.setItem(SORT_KEY, sort); } catch { /* le tri vaut pour cette visite */ }
+    render();
+  },
   sync: () => sync(),
   // Demande au serveur de relire l'emploi du temps, puis reçoit le résultat.
   async refreshCourses() {
@@ -163,7 +185,17 @@ async function sync() {
   if (!store) return;
   const status = await store.sync();
   if (!tried) { tried = true; showStatus(); }
-  return status;
+  return status.state === "ok" && !status.pending && await replan() ? store.sync() : status;
+}
+// Un cours ajouté ou un créneau manqué : le travail prévu est replacé. Seulement avec des données à jour,
+// pour que deux appareils ne se contredisent pas.
+async function replan() {
+  const moves = arrange(state.tasks, state.planContext()), count = Object.values(moves).reduce((n, parts) => n + Object.keys(parts).length, 0);
+  if (!count) return false;
+  try { await store.batch(Object.entries(moves).map(([id, parts]) => ({ type: "patch", path: "tasks/" + id, data: { parts } }))); }
+  catch { return false; } // nouvel essai à la prochaine synchronisation
+  toast(`${count} créneau${count > 1 ? "x" : ""} de travail replacé${count > 1 ? "s" : ""} dans ton emploi du temps.`);
+  return true;
 }
 // Après une connexion : demande au navigateur de ne pas effacer les données de lui-même.
 async function signedIn() {
@@ -190,11 +222,11 @@ $("next").onclick = () => go(addDays(state.monday, 7));
 $("now").onclick = () => { state.weekday = weekdayNow(); go(mondayOf(state.today)); };
 $("quick").onsubmit = async e => {
   e.preventDefault();
-  const title = $("quick-title"), due = $("quick-due"), text = title.value.trim();
+  const title = $("quick-title"), due = $("quick-due"), course = $("quick-course"), minutes = $("quick-minutes"), text = title.value.trim();
   if (!text || !checkDate(due.value)) return;
-  const task = { title: text, due: due.value || null, done: false, createdAt: Date.now() };
+  const values = { title: text, due: due.value, course: course.value, minutes: minutes.value };
   title.value = "";
-  if (await actions.save(s => s.create("tasks", task))) due.value = "";
+  if (await tasks.createTask(state, actions, values)) due.value = course.value = minutes.value = "";
   else if (!title.value) title.value = text;
 };
 

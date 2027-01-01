@@ -615,9 +615,52 @@ test("tâches sur téléphone : la date reste dans son cadre, même agrandie par
   const due = page.locator("#quick-due"), box = l => l.boundingBox(); await due.waitFor();
   assert.equal(await due.evaluate(e => getComputedStyle(e).appearance), "none");
   await page.addStyleTag({ content: "#quick-due{width:calc(100% + 40px)!important}" });
-  const frame = page.locator("#quick div"), [f, b] = [await box(frame), await box(page.getByRole("button", { name: "Ajouter" }))];
+  const frame = page.locator("#quick [data-icon]"), [f, b] = [await box(frame), await box(page.getByRole("button", { name: "Ajouter" }))];
   assert.ok(f.x + f.width <= b.x && f.height >= 44 && Math.abs(f.y - b.y) < 1, JSON.stringify([f, b]));
   assert.notEqual(await frame.evaluate(e => getComputedStyle(e).overflowX), "visible");
+});
+const english = event("e", { start: { dateTime: "2027-01-07T09:00:00Z" }, end: { dateTime: "2027-01-07T11:00:00Z" } }), maths = event("m", { summary: "CM - GI2 INFO Maths", start: { dateTime: "2027-01-05T08:00:00Z" }, end: { dateTime: "2027-01-05T10:00:00Z" } });
+const taskOf = async (data, title) => Object.values(await data()).find(d => d.title === title);
+test("tâche avec cours et durée : créneaux placés avant la date, visibles dans la semaine", { hash: "#taches", events: [english, maths] }, async ({ page, main, dialog, btn, data, other }) => {
+  await data(); await page.getByLabel("Nouvelle tâche").fill("Préparer l'oral"); await page.getByLabel("Cours, facultatif").selectOption("Anglais"); await page.getByLabel("Temps à prévoir").selectOption("120"); await page.locator("#quick-due").fill("2027-01-07"); await btn("Ajouter").click();
+  await see(main, /Anglais · 0 sur 2 · prochain mar\. 5 janv\. à 1\d:\d\d/); const t = await taskOf(data, "Préparer l'oral"), parts = Object.values(t.parts);
+  assert.equal(t.course, "Anglais"); assert.deepEqual(parts.map(p => p.date).sort(), ["2027-01-05", "2027-01-06"]); assert.ok(parts.find(p => p.date === "2027-01-05").time >= "11:15");
+  assert.equal(await page.getByLabel("Temps à prévoir").inputValue(), ""); await page.evaluate(() => (location.hash = "semaine")); await btn("5 jours", main).click(); assert.equal(await main.locator(".block.tache").count(), 2);
+  await main.locator(".block.tache").first().click(); await see(dialog, /Créneau 1 sur 2/); await btn("C'est fait", dialog).click(); await dialog.waitFor({ state: "detached" });
+  await main.locator(".block.tache").nth(1).click(); await btn("C'est fait", dialog).click(); await until(async () => (await taskOf(data, "Préparer l'oral")).done, "tâche finie avec son dernier créneau");
+});
+test("tâche sans durée : rien n'est placé", { hash: "#taches" }, async ({ page, main, data, btn }) => {
+  await page.getByLabel("Nouvelle tâche").fill("Acheter un stylo"); await btn("Ajouter").click(); await see(main, "Acheter un stylo"); const t = await taskOf(data, "Acheter un stylo"); assert.equal(t.minutes, null); assert.equal(t.parts, undefined); assert.equal(t.course, null);
+});
+const planned = { title: "Réviser", due: "2027-01-08", course: "Anglais", done: false, createdAt: 1, minutes: 60, parts: { 1: { minutes: 60, done: false, date: "2027-01-06", time: "10:00" } } };
+test("créneau déplacé à la main : gardé là, même sur un cours, avec un avertissement", { hash: "#semaine", db: { "tasks/r": planned }, events: [english] }, async ({ page, main, dialog, btn, data, refresh }) => {
+  await btn("5 jours", main).click(); await main.locator(".block.tache").click(); await btn("Déplacer", dialog).click(); await dialog.getByLabel("Jour").fill("2027-01-07"); await dialog.getByLabel("Heure").fill("10:30"); await btn("Enregistrer", dialog).click();
+  await until(async () => (await data())["tasks/r"].parts[1].time === "10:30", "déplacé"); await refresh(); await refresh(); const { 1: p } = (await data())["tasks/r"].parts; assert.deepEqual([p.date, p.time, p.pinned], ["2027-01-07", "10:30", true]);
+  await page.setViewportSize({ width: 1300, height: 900 }); await see(main, "Chevauche : Anglais");
+});
+test("cours ajouté sur un créneau : replacé tout seul, et dit", { hash: "#taches", db: { "tasks/r": planned } }, async ({ page, main, data, server, refresh }) => {
+  await see(main, /mer\. 6 janv\. à 10:00/); server.db.write([{ type: "put", path: "courses/2027-01-04", data: { courses: [parseCourse(event("n", { start: { dateTime: "2027-01-06T08:30:00Z" }, end: { dateTime: "2027-01-06T11:00:00Z" } }))] } }]); await refresh();
+  await told(page, "1 créneau de travail replacé dans ton emploi du temps."); await until(async () => { const p = (await data())["tasks/r"].parts[1]; return p.date && `${p.date}${p.time}` !== "2027-01-0610:00"; }, "replacé");
+});
+test("hors ligne : un créneau manqué attend le serveur avant de bouger", { hash: "#taches", db: { "tasks/r": planned } }, async ({ page, main, ctx, refresh, state, data }) => {
+  await see(main, /10:00/); await ctx.setOffline(true); await page.clock.setFixedTime(new Date("2027-01-07T07:00:00Z")); await refresh(); await see(state, /Hors ligne/); await see(main, /mer\. 6 janv\. à 10:00/);
+  await ctx.setOffline(false); await refresh(); await until(async () => (await data())["tasks/r"].parts[1].date >= "2027-01-07", "replacé");
+});
+test("tâches triées par cours, choix gardé", { hash: "#taches", db: { "tasks/r": planned, "tasks/m": { title: "Exercices", due: null, course: "Maths", done: false, createdAt: 2 }, "tasks/x": { title: "Courrier", due: null, done: false, createdAt: 3 } } }, async ({ page, main, btn }) => {
+  const heads = () => main.locator("h2").allInnerTexts(); await see(main, "À venir"); await btn("Par cours", main).click(); await see(main, "Sans cours"); assert.deepEqual(await heads(), ["Anglais", "Maths", "Sans cours"]);
+  await page.reload(); await see(main, "Sans cours"); await btn("Par date", main).click(); await see(main, "À venir"); assert.deepEqual(await heads(), ["À venir", "Sans date"]);
+});
+test("tâche modifiée : durée, cours et date, l'ancien travail fait est gardé", { hash: "#taches", db: { "tasks/r": { ...planned, minutes: 120, parts: { 1: { minutes: 60, done: true, date: "2027-01-04", time: "10:00" }, 2: { minutes: 60, done: false, date: "2027-01-06", time: "10:00" } } } }, events: [english, maths] }, async ({ main, dialog, btn, data }) => {
+  await btn(/Modifier « Réviser »/, main).click(); await dialog.getByLabel("Temps à prévoir").selectOption("180"); await dialog.getByLabel("Cours, facultatif").selectOption("Maths"); await btn("Enregistrer", dialog).click(); await see(main, /Maths · 1 sur 3/);
+  const t = (await data())["tasks/r"], parts = Object.values(t.parts).filter(Boolean); assert.deepEqual([t.course, t.minutes, parts.length, parts.filter(p => p.done).length, parts.every(p => p.date)], ["Maths", 180, 3, 1, true]);
+  await btn(/Modifier « Réviser »/, main).click(); await dialog.getByLabel("Temps à prévoir").selectOption(""); await btn("Enregistrer", dialog).click(); await until(async () => (await data())["tasks/r"].minutes === null, "sans durée"); assert.equal(await main.getByText(/ sur /).count(), 0);
+});
+test("tâche ajoutée depuis un cours, retrouvée dans ce cours", { hash: "#semaine", events: [english] }, async ({ main, dialog, btn, data }) => {
+  await btn("5 jours", main).click(); await btn(/Anglais/, main).click(); await btn("Ajouter une tâche", dialog).click(); await dialog.getByLabel("Tâche", { exact: true }).fill("Lire le texte"); assert.equal(await dialog.getByLabel("Date, facultative").inputValue(), "2027-01-07"); await btn("Enregistrer", dialog).click();
+  await dialog.waitFor({ state: "detached" }); const t = await taskOf(data, "Lire le texte"); assert.deepEqual([t.course, t.due], ["Anglais", "2027-01-07"]); await btn(/Anglais/, main).click(); await see(dialog, "Lire le texte");
+});
+test("plus de place avant la date : dit sur la tâche", { hash: "#taches", events: [event("j", { start: { dateTime: "2027-01-05T07:00:00Z" }, end: { dateTime: "2027-01-05T21:00:00Z" } })] }, async ({ page, main, btn }) => {
+  await see(page.locator("#status"), /À jour/); await page.getByLabel("Nouvelle tâche").fill("Urgent"); await page.getByLabel("Temps à prévoir").selectOption("60"); await page.locator("#quick-due").fill("2027-01-05"); await btn("Ajouter").click(); await see(main, /1 créneau sans place/);
 });
 const withSpares = { ...db0, "spares/a": spare("a", { title: "Riz sauté au poulet" }), "spares/b": spare("b", { title: "Curry de pois chiches", kcal: 90 }), "spares/c": spare("c", { slot: "matin", title: "Shake fraise" }) };
 const openSpares = async ({ main, dialog, btn }, dish = /soir2027-01-06/) => { await btn(dish, main).click(); await btn("Changer ce plat", dialog).click(); await see(dialog, /À la place de/); };

@@ -35,9 +35,9 @@ h1{font-size:clamp(28px,7.500vw,38px);line-height:1.1;font-weight:700;letter-spa
 #weeknav{grid-column:1/-1;display:flex;gap:8px;align-items:center}
 #gear[aria-current]{background:var(--white);color:#111}
 main,#quick{padding:18px var(--edge)}
-#quick{display:grid;grid-template-columns:1fr auto;gap:10px;padding-bottom:0;max-width:1100px}#quick-title{grid-column:1/-1}
+#quick{display:grid;grid-template-columns:1fr auto;gap:10px;padding-bottom:0;max-width:1100px}#quick-title,#quick .pair{grid-column:1/-1}.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pair select{text-overflow:ellipsis}
 /* Un téléphone peut ne rien afficher dans un champ de date vide : un calendrier dit à quoi il sert. */
-#quick div{position:relative;min-height:44px;overflow:hidden;border-radius:14px;background:var(--raise)}#quick div:has(:focus-visible){outline:3px solid var(--white);outline-offset:3px}#quick .icon{display:none;position:absolute;inset:0 auto 0 14px;margin-block:auto;color:var(--soft);pointer-events:none}
+#quick [data-icon]{position:relative;min-height:44px;overflow:hidden;border-radius:14px;background:var(--raise)}#quick [data-icon]:has(:focus-visible){outline:3px solid var(--white);outline-offset:3px}#quick .icon{display:none;position:absolute;inset:0 auto 0 14px;margin-block:auto;color:var(--soft);pointer-events:none}
 @media(pointer:coarse){#quick .icon{display:block}#quick-due{padding-left:48px}}
 
 .hero{position:relative;overflow-x:clip;margin:calc(-1*(110px + env(safe-area-inset-top))) calc(-1*var(--edge)) 30px;min-height:min(500px,68vh);display:flex;align-items:flex-end;padding:180px var(--edge) 6px;isolation:isolate}
@@ -83,6 +83,7 @@ section{margin-bottom:34px}
 .check input::before,.field input[type=checkbox]::before{content:"";width:13px;height:7px;border:solid #111;border-width:0 0 3px 3px;transform:translateY(-2px) rotate(-45deg);opacity:0}
 .check input:checked,.field input[type=checkbox]:checked{background:var(--white);box-shadow:none}.check input:checked::before,.field input[type=checkbox]:checked::before{opacity:1}
 .check label{padding:12px 0;overflow-wrap:anywhere;cursor:pointer}
+.check div:has(>label){padding:12px 0}.check div>label{display:block;padding:0}.meta{color:var(--soft);font-size:14px;margin-top:3px}.meta i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:7px}.meta.alert{color:var(--bad)}
 .check .side{color:var(--soft);text-align:end;font-variant-numeric:tabular-nums}
 .check button{background:none;color:var(--soft);padding:8px 0;font-weight:400}.check button.alert{color:var(--bad)}
 .done label{text-decoration:line-through;color:var(--soft)}
@@ -105,7 +106,9 @@ section{margin-bottom:34px}
 .block{position:absolute;min-height:0;top:calc(var(--start)/60*var(--hour) + 1px);height:calc(var(--length)/60*var(--hour) - 2px);left:calc(var(--lane)/var(--of)*100% + var(--air));width:calc(100%/var(--of) - 2*var(--air));
   container-type:size;overflow:hidden;padding:0;border-radius:12px;text-align:start;font-weight:400;background:color-mix(in srgb,var(--tint) 46%,#141414)}
 .block.repas{background:#262626}
-@media(hover:hover){button.block:not(:disabled):hover{background:color-mix(in srgb,var(--tint) 62%,#141414)}button.block.repas:not(:disabled):hover{background:#363636}}
+/* Travail personnel : un contour, pour ne pas le prendre pour un cours. */
+.block.tache{background:color-mix(in srgb,var(--tint) 16%,#141414);box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--tint) 75%,#141414)}
+@media(hover:hover){button.block:not(:disabled):hover{background:color-mix(in srgb,var(--tint) 62%,#141414)}button.block.repas:not(:disabled):hover{background:#363636}button.block.tache:not(:disabled):hover{background:color-mix(in srgb,var(--tint) 30%,#141414)}}
 .block.past{filter:brightness(.6) saturate(.6)}
 .block .thumb{position:absolute;inset:0 auto 0 0;width:92px;padding:6px;overflow:hidden}.block .thumb .art{width:100%;height:min(100%,240px);display:block;overflow:visible}
 .block .text{position:absolute;inset:0;padding:7px 12px 6px 106px;line-height:1.25;overflow:hidden}
@@ -168,7 +171,7 @@ dialog #toast{position:static;width:auto;max-width:none;margin:20px 0 -4px;paddi
 @media(min-width:700px){
   dialog{width:min(680px,calc(100vw - 48px));margin:auto;border-radius:26px}
   .lists{grid-template-columns:repeat(auto-fit,minmax(320px,1fr));align-items:start;gap:30px}
-  #quick{grid-template-columns:1fr auto auto}#quick-title{grid-column:auto}
+  #quick{grid-template-columns:auto 190px auto;justify-content:start}#quick .pair{grid-column:auto;grid-template-columns:230px 190px}
 }
 @media(min-width:1000px){
   .days{position:static}.calendar{--hour:54px}
